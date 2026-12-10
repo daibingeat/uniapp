@@ -1,15 +1,13 @@
 /**
  * 冥想音频清单
  *
- * remote：远程地址（云存储 / CDN / 对象存储），微信小程序正式包必须填这一项。
- *         填了 remote 就优先用远程地址，留空则回退到 local。
- * local ：本地回退路径，仅用于 App 端本地调试。
- *         需要把音频文件放到 uniapp/static/audio/ 下，文件名与下面一致。
- *         注意：4 条音频共约 74MB，放进 static 会让微信小程序包体超限、无法预览，
- *         所以出小程序包前请保持 local 为空，或把文件移出 static。
+ * remote：远程地址（uniCloud 云存储 / CDN），已接入 env-00jy773knhb9 的
+ *         Music_Ku/ZhengNian_Music 目录（四首均已转 mp3，audio/mp3 可直链播放）。
+ * local ：可选本地回退路径，仅 App 端离线调试用；填空表示不使用。
+ *         若需离线播放，把音频放到 uniapp/static/audio/ 并在此填路径；
+ *         注意 4 条音频共约 74MB，进 static 会让微信小程序包体超限、无法预览。
  *
- * 使用方式：把 4 条本地 m4a 上传到自己的存储（微信云开发文件存储可直接取 https 临时链接），
- * 把拿到的地址粘到对应 remote 字段即可，无需改页面代码。
+ * duration 为实测时长（秒），播放器会再用音频元数据校正。
  */
 export const AUDIO_LIST = [
   {
@@ -17,32 +15,36 @@ export const AUDIO_LIST = [
     title: '20 分钟躺平冥想',
     sub: 'Yoga Nidra · 海洋版',
     duration: 1320,
-    remote: '',
-    local: '/static/audio/yoga-nidra-ocean.m4a',
+    remote:
+      'https://env-00jy773knhb9.normal.cloudstatic.cn/Music_Ku/ZhengNian_Music/YogaNidra%E6%B5%B7%E6%B4%8B%E7%89%88.mp3',
+    local: '',
   },
   {
     id: 'rest-focus-20',
     title: '20 分钟躺平冥想',
     sub: '速效休息 · 重启大脑',
-    duration: 1264,
-    remote: '',
-    local: '/static/audio/rest-focus-20.m4a',
+    duration: 1265,
+    remote:
+      'https://env-00jy773knhb9.normal.cloudstatic.cn/Music_Ku/ZhengNian_Music/%E9%87%8D%E5%90%AF%E5%A4%A7%E8%84%91%E6%8F%90%E9%AB%98%E4%B8%93%E6%B3%A8%E5%8A%9B.mp3',
+    local: '',
   },
   {
     id: 'focus-10-basic',
     title: '10 分钟专注训练',
     sub: '0 基础冥想',
     duration: 619,
-    remote: '',
-    local: '/static/audio/focus-10-basic.m4a',
+    remote:
+      'https://env-00jy773knhb9.normal.cloudstatic.cn/Music_Ku/ZhengNian_Music/10%E5%88%86%E9%92%9F%E4%B8%93%E6%B3%A8%E8%AE%AD%E7%BB%83-0%E5%9F%BA%E7%A1%80%E5%86%A5%E6%83%B3.mp3',
+    local: '',
   },
   {
     id: 'soothe-10',
     title: '10 分钟缓解负面情绪',
     sub: '顺毛冥想 · 肯定自我',
     duration: 821,
-    remote: '',
-    local: '/static/audio/soothe-10.m4a',
+    remote:
+      'https://env-00jy773knhb9.normal.cloudstatic.cn/Music_Ku/ZhengNian_Music/10%E5%88%86%E9%92%9F%E7%BC%93%E8%A7%A3%E8%B4%9F%E9%9D%A2%E6%83%85%E7%BB%AA-%E9%A1%BA%E6%AF%9B%E5%86%A5%E6%83%B3.mp3',
+    local: '',
   },
 ]
 

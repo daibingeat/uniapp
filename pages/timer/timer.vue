@@ -146,24 +146,20 @@
 <script>
 const CYCLES = [30, 60, 90]
 
-/* 大周期对应的可选每段时长 */
+/* 大周期 → 可选的每段时长 / 默认每段时长 */
 const PRESETS_BY_CYCLE = {
   30: [5, 10, 15],
   60: [10, 20, 30],
   90: [10, 15, 30],
 }
 
-function presetsFor(cycleMin) {
-  const mins = PRESETS_BY_CYCLE[cycleMin] || [10, 20, 30]
-  return mins.map((m) => ({ min: m, label: m + ' 分钟' }))
-}
-
-/* 各大周期的默认每段时长 */
 const DEFAULT_MIN_BY_CYCLE = {
   30: 5,
   60: 10,
   90: 15,
 }
+
+const DEFAULT_CYCLE = 60
 
 const MOODS = [
   { key: 'happy', label: '高兴' },
@@ -171,41 +167,52 @@ const MOODS = [
   { key: 'anxious', label: '焦躁' },
 ]
 
-const DEFAULT_CYCLE = 60
+/* 圆环配色：轨道 / 正常弧 / 收尾（末 20%）弧 */
+const RING = {
+  track: '#EFE7DA',
+  arc: ['#D3A37E', '#B67853'],
+  warn: ['#E8C9A8', '#C77F4E'],
+}
+
+function presetsFor(cycleMin) {
+  const mins = PRESETS_BY_CYCLE[cycleMin] || [10, 20, 30]
+  return mins.map((m) => ({ min: m, label: m + ' 分钟' }))
+}
+
+function planOf(cycleMin, durationMin) {
+  // 把大周期切成段，最后一段不足则自动缩短
+  const list = []
+  let left = cycleMin
+  while (left > 0 && list.length < 60) {
+    const m = Math.min(durationMin, left)
+    list.push(m)
+    left -= m
+  }
+  return list
+}
 
 function pad(n) {
   return n < 10 ? '0' + n : String(n)
 }
 
 function formatTime(totalSeconds) {
-  const m = Math.floor(totalSeconds / 60)
-  const s = totalSeconds % 60
-  return pad(m) + ':' + pad(s)
+  return pad(Math.floor(totalSeconds / 60)) + ':' + pad(totalSeconds % 60)
 }
 
 export default {
   data() {
-    const initPresets = presetsFor(DEFAULT_CYCLE)
     const initMin = DEFAULT_MIN_BY_CYCLE[DEFAULT_CYCLE]
     return {
-      presets: initPresets,
       cycles: CYCLES,
       moods: MOODS,
       cycleMin: DEFAULT_CYCLE,
       durationMin: initMin,
-      blockCount: DEFAULT_CYCLE / initMin,
-      plan: [],
-      lastBlockMin: initMin,
-      footText: '',
       remaining: initMin * 60,
       timeText: formatTime(initMin * 60),
       running: false,
       stateText: '轻触开始',
       btnText: '开始',
-      segs: [],
       segments: [],
-      doneMinutes: 0,
-      stat: { happy: 0, calm: 0, anxious: 0 },
       currentProgress: 0,
       showMood: false,
       moodStage: 1,
@@ -213,19 +220,59 @@ export default {
     }
   },
 
+  /* 派生数据：由 cycleMin / durationMin / segments 推导，不再手工同步 */
+  computed: {
+    presets() {
+      return presetsFor(this.cycleMin)
+    },
+
+    plan() {
+      return planOf(this.cycleMin, this.durationMin)
+    },
+
+    blockCount() {
+      return this.plan.length
+    },
+
+    segs() {
+      const done = this.segments.length
+      return this.plan.map((min, i) => {
+        if (i < done) return { status: 'done', mood: this.segments[i].mood, min }
+        if (i === done) return { status: 'current', mood: '', min }
+        return { status: 'idle', mood: '', min }
+      })
+    },
+
+    doneMinutes() {
+      return this.segments.reduce((sum, item) => sum + item.min, 0)
+    },
+
+    stat() {
+      const stat = { happy: 0, calm: 0, anxious: 0 }
+      this.segments.forEach((item) => {
+        stat[item.mood] = (stat[item.mood] || 0) + 1
+      })
+      return stat
+    },
+
+    footText() {
+      const last = this.plan[this.plan.length - 1]
+      const base =
+        '本轮 ' + this.blockCount + ' 段 · 每段 ' + this.durationMin + ' 分钟'
+      return last === this.durationMin ? base : base + '（末段 ' + last + ' 分钟）'
+    },
+  },
+
   onLoad() {
-    this.duration = this.durationMin * 60 // 当前段的时长（秒）
     this.endAt = 0
     this.timer = null
     this.ctx = null
     this.size = { w: 0, h: 0 }
     this.bellStart = null
     this.bellEnd = null
+    this._keepOn = false
     this.initBells()
-    this.buildPlan()
-    this.buildSegs()
     this.enterBlock(false)
-    this.stateText = '轻触开始'
   },
 
   onReady() {
@@ -247,19 +294,17 @@ export default {
 
   onHide() {
     this.stopTimer()
-    // 后台时不保持常亮，交还系统省电策略
-    this.releaseKeepScreenOn()
+    this.setKeepScreen(false)
   },
 
   onUnload() {
     this.stopTimer()
-    this.releaseKeepScreenOn()
+    this.setKeepScreen(false)
     this.destroyBells()
   },
 
   methods: {
-    /* ---------- 钟声 ---------- */
-    // 开始=单声清亮，结束=两声沉厚；音频由脚本合成的磬声
+    /* ---------- 钟声（开始=单声清亮，结束=两声沉厚） ---------- */
     initBells() {
       if (this.bellStart) return
       try {
@@ -290,115 +335,34 @@ export default {
       this.bellEnd = null
     },
 
-    /* ---------- 常亮控制 ---------- */
-    // 计时运行期间保持屏幕常亮：小程序用 uni.setKeepScreenOn，App 端用 plus.screen
-    keepScreenOn() {
-      if (this._keepOn) return
-      this._keepOn = true
+    /* ---------- 计时期间保持亮屏 ---------- */
+    setKeepScreen(on) {
+      if (this._keepOn === on) return
+      this._keepOn = on
       // #ifdef MP-WEIXIN || APP-PLUS
-      uni.setKeepScreenOn && uni.setKeepScreenOn({ keepScreenOn: true })
+      uni.setKeepScreenOn && uni.setKeepScreenOn({ keepScreenOn: on })
       // #endif
       // #ifdef APP-PLUS
       if (typeof plus !== 'undefined' && plus.screen && plus.screen.setKeepScreenOn) {
-        plus.screen.setKeepScreenOn(true)
+        plus.screen.setKeepScreenOn(on)
       }
       // #endif
     },
 
-    releaseKeepScreenOn() {
-      if (!this._keepOn) return
-      this._keepOn = false
-      // #ifdef MP-WEIXIN || APP-PLUS
-      uni.setKeepScreenOn && uni.setKeepScreenOn({ keepScreenOn: false })
-      // #endif
-      // #ifdef APP-PLUS
-      if (typeof plus !== 'undefined' && plus.screen && plus.screen.setKeepScreenOn) {
-        plus.screen.setKeepScreenOn(false)
-      }
-      // #endif
-    },
-
-    /* ---------- 周期与段计划 ---------- */
-    buildPlan() {
-      const list = []
-      let left = this.cycleMin
-      while (left > 0 && list.length < 60) {
-        const m = Math.min(this.durationMin, left)
-        list.push(m)
-        left -= m
-      }
-      this.plan = list
-      this.blockCount = list.length
-      this.lastBlockMin = list[list.length - 1]
-      this.footText =
-        this.lastBlockMin === this.durationMin
-          ? '本轮 ' + this.blockCount + ' 段 · 每段 ' + this.durationMin + ' 分钟'
-          : '本轮 ' + this.blockCount + ' 段 · 每段 ' + this.durationMin +
-            ' 分钟（末段 ' + this.lastBlockMin + ' 分钟）'
-    },
-
-    buildSegs() {
-      const count = this.blockCount
-      const done = this.segments.length
-      const list = []
-      for (let i = 0; i < count; i++) {
-        if (i < done) {
-          list.push({ status: 'done', mood: this.segments[i].mood, min: this.plan[i] })
-        } else if (i === done) {
-          list.push({ status: 'current', mood: '', min: this.plan[i] })
-        } else {
-          list.push({ status: 'idle', mood: '', min: this.plan[i] })
-        }
-      }
-      const stat = { happy: 0, calm: 0, anxious: 0 }
-      let doneMinutes = 0
-      this.segments.forEach((item) => {
-        doneMinutes += item.min
-        stat[item.mood] = (stat[item.mood] || 0) + 1
-      })
-      this.segs = list
-      this.doneMinutes = doneMinutes
-      this.stat = stat
-    },
-
-    stageLabel(suffix) {
-      const idx = Math.min(this.segments.length + 1, this.blockCount)
-      return '第 ' + idx + ' / ' + this.blockCount + ' 段 · ' + suffix
-    },
-
-    /** 进入第 segments.length 段；autoStart 为 true 时立即开始 */
-    enterBlock(autoStart) {
-      const idx = this.segments.length
-      if (idx >= this.blockCount) return
-      const secs = this.plan[idx] * 60
-      this.duration = secs
-      this.remaining = secs
-      this.timeText = formatTime(secs)
-      this.currentProgress = 0
-      this.stateText = '轻触开始'
-      this.btnText = '开始'
-      this.buildSegs()
-      this.draw(1)
-      if (autoStart) this.start()
-    },
-
-    /* ---------- 绘制 ---------- */
+    /* ---------- 圆环绘制 ---------- */
     initCanvas() {
-      const query = uni.createSelectorQuery().in(this)
-      query
+      uni.createSelectorQuery()
+        .in(this)
         .select('#dial')
         .fields({ node: true, size: true })
         .exec((res) => {
           const item = res && res[0]
           if (!item || !item.node) return
-          const info = uni.getSystemInfoSync()
-          const dpr = info.pixelRatio || 2
-          const node = item.node
-          node.width = item.width * dpr
-          node.height = item.height * dpr
-          const ctx = node.getContext('2d')
-          ctx.scale(dpr, dpr)
-          this.ctx = ctx
+          const dpr = uni.getSystemInfoSync().pixelRatio || 2
+          item.node.width = item.width * dpr
+          item.node.height = item.height * dpr
+          this.ctx = item.node.getContext('2d')
+          this.ctx.scale(dpr, dpr)
           this.size = { w: item.width, h: item.height }
           this.draw(this.currentRatio())
         })
@@ -415,11 +379,8 @@ export default {
     draw(ratio) {
       const ctx = this.ctx
       if (!ctx) return
-      const w = this.size.w
-      const h = this.size.h
+      const { w, h } = this.size
       if (!w || !h) return
-      const cx = w / 2
-      const cy = h / 2
       const lineWidth = Math.max(8, Math.min(w, h) * 0.048)
       const radius = Math.min(w, h) / 2 - lineWidth / 2 - 4
 
@@ -427,29 +388,22 @@ export default {
 
       // 轨道
       ctx.beginPath()
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2)
+      ctx.arc(w / 2, h / 2, radius, 0, Math.PI * 2)
       ctx.lineWidth = lineWidth
       ctx.lineCap = 'round'
-      ctx.strokeStyle = '#EFE7DA'
+      ctx.strokeStyle = RING.track
       ctx.stroke()
 
       const r = Math.max(0, Math.min(1, ratio))
       if (r <= 0.001) return
 
-      // 剩余时间弧（顶部起点顺时针）
-      const start = -Math.PI / 2
-      const end = start + Math.PI * 2 * r
+      // 剩余时间弧（顶部起点顺时针），末 20% 转暖杏提示收尾
       const grad = ctx.createLinearGradient(w * 0.12, 0, w * 0.88, h)
-      if (r > 0.2) {
-        grad.addColorStop(0, '#D3A37E')
-        grad.addColorStop(1, '#B67853')
-      } else {
-        grad.addColorStop(0, '#E8C9A8')
-        grad.addColorStop(1, '#C77F4E')
-      }
-
+      const colors = r > 0.2 ? RING.arc : RING.warn
+      grad.addColorStop(0, colors[0])
+      grad.addColorStop(1, colors[1])
       ctx.beginPath()
-      ctx.arc(cx, cy, radius, start, end)
+      ctx.arc(w / 2, h / 2, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * r)
       ctx.lineWidth = lineWidth
       ctx.strokeStyle = grad
       ctx.stroke()
@@ -476,30 +430,30 @@ export default {
         return
       }
       const ratio = leftMs / (this.duration * 1000)
-      const left = Math.ceil(leftMs / 1000)
       this.draw(ratio)
-      const progress = Math.round((1 - ratio) * 100)
-      if (progress !== this.currentProgress) this.currentProgress = progress
+      const left = Math.ceil(leftMs / 1000)
       if (left !== this.remaining) {
         this.remaining = left
         this.timeText = formatTime(left)
       }
+      const progress = Math.round((1 - ratio) * 100)
+      if (progress !== this.currentProgress) this.currentProgress = progress
+    },
+
+    stageLabel(suffix) {
+      const idx = Math.min(this.segments.length + 1, this.blockCount)
+      return '第 ' + idx + ' / ' + this.blockCount + ' 段 · ' + suffix
     },
 
     onToggle() {
       if (this.showMood) return
-      if (this.running) {
-        this.pause()
-      } else {
-        this.start()
-      }
+      this.running ? this.pause() : this.start()
     },
 
     start() {
       if (this.showMood) return
-      let remaining = this.remaining
-      if (remaining <= 0) remaining = this.duration
-      // 新段起跑才敲钟；暂停后续跑不重复响
+      const remaining = this.remaining > 0 ? this.remaining : this.duration
+      // 新段起跑才敲钟；暂停续跑不重复响
       if (remaining >= this.duration) this.playBell('start')
       this.endAt = Date.now() + remaining * 1000
       this.running = true
@@ -507,7 +461,7 @@ export default {
       this.timeText = formatTime(remaining)
       this.stateText = this.stageLabel('专注中')
       this.btnText = '暂停'
-      this.keepScreenOn()
+      this.setKeepScreen(true)
       this.startTimer()
       this.draw(remaining / this.duration)
     },
@@ -521,12 +475,26 @@ export default {
       this.timeText = formatTime(left)
       this.stateText = this.stageLabel('已暂停')
       this.btnText = '继续'
-      this.releaseKeepScreenOn()
+      this.setKeepScreen(false)
       this.draw(left / this.duration)
       this.currentProgress = Math.round((1 - left / this.duration) * 100)
     },
 
-    /* ---------- 单段完成 ---------- */
+    /* ---------- 段与周期 ---------- */
+    /** 进入第 segments.length 段；autoStart 为 true 时立即开始 */
+    enterBlock(autoStart) {
+      const idx = this.segments.length
+      if (idx >= this.blockCount) return
+      this.duration = this.plan[idx] * 60
+      this.remaining = this.duration
+      this.timeText = formatTime(this.duration)
+      this.currentProgress = 0
+      this.stateText = '轻触开始'
+      this.btnText = '开始'
+      this.draw(1)
+      if (autoStart) this.start()
+    },
+
     onBlockDone() {
       this.stopTimer()
       this.endAt = 0
@@ -539,7 +507,7 @@ export default {
       this.draw(0)
       uni.vibrateLong({})
       this.playBell('end')
-      this.releaseKeepScreenOn()
+      this.setKeepScreen(false)
       this.moodStage = this.segments.length + 1
       this.moodStageMin = this.plan[this.segments.length] || this.durationMin
       this.showMood = true
@@ -547,43 +515,44 @@ export default {
 
     chooseMood(key) {
       const idx = this.segments.length
-      const blockMin = this.plan[idx] || this.durationMin
-      this.segments = this.segments.concat([
-        { min: blockMin, mood: key, at: Date.now() },
-      ])
+      this.segments.push({ min: this.plan[idx] || this.durationMin, mood: key, at: Date.now() })
       this.showMood = false
       this.currentProgress = 0
-      this.buildSegs()
-
       if (this.segments.length >= this.blockCount) {
         this.cycleComplete()
         return
       }
-
       this.enterBlock(true)
     },
 
     cycleComplete() {
-      const stat = { happy: 0, calm: 0, anxious: 0 }
-      this.segments.forEach((item) => {
-        stat[item.mood] = (stat[item.mood] || 0) + 1
-      })
       uni.vibrateLong({})
       uni.showModal({
         title: '完整周期完成',
         content:
           '共 ' + this.blockCount + ' 段、' + this.cycleMin + ' 分钟\n高兴 ' +
-          stat.happy + ' · 平静 ' + stat.calm + ' · 焦躁 ' + stat.anxious,
+          this.stat.happy + ' · 平静 ' + this.stat.calm + ' · 焦躁 ' + this.stat.anxious,
         showCancel: false,
         confirmText: '再练一轮',
         confirmColor: '#B67853',
-        success: () => {
-          this.doReset()
-        },
+        success: () => this.doReset(),
       })
     },
 
     /* ---------- 操作 ---------- */
+    /** 切换周期/段长前的一致性校验：未在计时且本轮未动过 */
+    canReplan() {
+      if (this.running || this.showMood) {
+        uni.showToast({ title: '请先暂停计时', icon: 'none' })
+        return false
+      }
+      if (this.segments.length > 0) {
+        uni.showToast({ title: '本轮进行中，请先重开', icon: 'none' })
+        return false
+      }
+      return true
+    },
+
     onReset() {
       if (this.segments.length === 0) {
         this.doReset()
@@ -606,60 +575,31 @@ export default {
       this.segments = []
       this.showMood = false
       this.moodStage = 1
-      this.currentProgress = 0
       this.running = false
-      this.buildPlan()
-      this.buildSegs()
-      this.enterBlock(false)
-    },
-
-    onPickPreset(min) {
-      if (this.running || this.showMood) {
-        uni.showToast({ title: '请先暂停计时', icon: 'none' })
-        return
-      }
-      if (this.segments.length > 0) {
-        uni.showToast({ title: '本轮进行中，请先重开', icon: 'none' })
-        return
-      }
-      min = Number(min)
-      if (!min) return
-      const ok = this.presets.some((p) => p.min === min)
-      if (!ok) return
-      this.durationMin = min
-      this.buildPlan()
-      this.buildSegs()
       this.enterBlock(false)
     },
 
     onPickCycle(min) {
-      if (this.running || this.showMood) {
-        uni.showToast({ title: '请先暂停计时', icon: 'none' })
-        return
-      }
-      if (this.segments.length > 0) {
-        uni.showToast({ title: '本轮进行中，请先重开', icon: 'none' })
-        return
-      }
       min = Number(min)
-      if (!min || min === this.cycleMin) return
+      if (!this.canReplan() || !min || min === this.cycleMin) return
       this.cycleMin = min
-      // 每段选项随大周期切换；原时长若不在新选项中则换成该周期默认值
-      const list = presetsFor(min)
-      const kept = list.find((p) => p.min === this.durationMin)
-      this.presets = list
-      this.durationMin = kept ? this.durationMin : DEFAULT_MIN_BY_CYCLE[min]
-      this.buildPlan()
-      this.buildSegs()
+      // 每段选项随大周期联动：原时长不在新选项中则换成该周期默认值
+      if (PRESETS_BY_CYCLE[min].indexOf(this.durationMin) < 0) {
+        this.durationMin = DEFAULT_MIN_BY_CYCLE[min]
+      }
       this.enterBlock(false)
     },
 
-onTapDial() {
-      this.onToggle()
+    onPickPreset(min) {
+      min = Number(min)
+      if (!this.canReplan() || !min) return
+      if (!this.presets.some((p) => p.min === min)) return
+      this.durationMin = min
+      this.enterBlock(false)
     },
 
-    goAudio() {
-      uni.navigateTo({ url: '/pages/audio/audio' })
+    onTapDial() {
+      this.onToggle()
     },
   },
 }

@@ -1,0 +1,7 @@
+{
+  "name": "music-list",
+  "version": "1.0.0",
+  "description": "冥想音频播放列表（云端清单，新增音频在本目录 index.js 的 TRACKS 里加一行后重新上传）",
+  "main": "index.js",
+  "dependencies": {}
+}

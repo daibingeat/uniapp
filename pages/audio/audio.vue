@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <view class="page">
     <view class="bg">
       <view class="glow glow-a"></view>
@@ -81,7 +81,7 @@
     <!-- ⑥ 循环模式 + 列表入口 -->
     <view class="zone zone-bar">
       <view class="bar-btn" @click="toggleLoop">{{ loopText }}</view>
-      <view class="bar-btn" @click="showList = true">
+      <view class="bar-btn" @click="openList">
         <view class="ico-list">
           <view class="line"></view>
           <view class="line"></view>
@@ -185,15 +185,29 @@ export default {
   },
 
   onLoad() {
+    this._alive = true
     this._srcEmpty = false
     this._keepOn = false
+    this._wantPlay = false
+    this._started = false
+    this._dlTried = false
+    this._directBroken = false
+    this._downloading = false
     // 唱片按窗口尺寸收缩，短屏（含导航栏占位）下也不会撑破页面
     const info = uni.getSystemInfoSync()
     const w = info.windowWidth || 375
     const h = info.windowHeight || 667
     this.discSize = Math.round(Math.min(w * 0.62, h * 0.44, 236))
+    // #ifdef MP-WEIXIN
+    // iOS 静音开关下也要出声；同时避免被其它音频打断后无声
+    if (typeof wx !== 'undefined' && wx.setInnerAudioOption) {
+      wx.setInnerAudioOption({ obeyMuteSwitch: false, mixWithOther: false })
+    }
+    // #endif
     this.initAudio()
     this.loadTrack(0, false)
+    // 云端清单优先：云函数可用时用它的列表，否则用本文件内置清单
+    this.fetchCloudList()
   },
 
   onShow() {
@@ -201,9 +215,15 @@ export default {
   },
 
   onUnload() {
+    this._alive = false
+    this.stopWatchdog()
+    this._dlToken = (this._dlToken || 0) + 1
+    this._downloading = false
     if (this.audio) {
-      this.audio.stop()
-      this.audio.destroy()
+      try {
+        this.audio.stop()
+        this.audio.destroy()
+      } catch (e) {}
       this.audio = null
     }
     this.releaseKeepScreenOn()
@@ -211,6 +231,81 @@ export default {
 
   methods: {
     fmt,
+
+    /* ---------- 云端播放列表 ---------- */
+    /** 拉取云函数 music-list 的列表；未关联服务空间/未部署时静默回退到内置清单 */
+    fetchCloudList() {
+      if (typeof uniCloud === 'undefined' || !uniCloud.callFunction) return
+      if (this._fetching) return
+      this._fetching = true
+      let done = false
+      const timer = setTimeout(() => {
+        done = true
+        this._fetching = false
+      }, 12000)
+
+      let task = null
+      try {
+        task = uniCloud.callFunction({ name: 'music-list' })
+      } catch (e) {
+        // 未关联服务空间时可能同步抛错，直接沿用内置清单
+        console.warn('[audio] callFunction unavailable', e)
+        clearTimeout(timer)
+        this._fetching = false
+        return
+      }
+
+      Promise.resolve(task)
+        .then((res) => {
+          done = true
+          this._fetching = false
+          clearTimeout(timer)
+          const list = res && res.result && res.result.list
+          if (!this._alive || !Array.isArray(list) || !list.length) return
+          this.applyRemoteList(list)
+        })
+        .catch((e) => {
+          if (!done) {
+            done = true
+            clearTimeout(timer)
+          }
+          this._fetching = false
+          console.warn('[audio] cloud list failed, fallback to local list', e)
+        })
+    },
+
+    /** 打开播放列表抽屉：顺手刷新一次云端清单，保证每次看到最新 */
+    openList() {
+      this.showList = true
+      this.fetchCloudList()
+    },
+
+    applyRemoteList(list) {
+      const old = this.list
+      const base = (u) => String(u || '').split('?')[0].split('/').pop()
+      const next = list
+        .filter((it) => it && it.url)
+        .map((it, i) => {
+          const hit = old.find((t) => base(t.remote) === base(it.url))
+          return {
+            id: it.id || 'cloud-' + i,
+            title: it.title || base(it.url).replace(/\.[^.]+$/, ''),
+            sub: it.sub || '',
+            duration: it.duration || (hit && hit.duration) || 0,
+            remote: it.url,
+            local: '',
+          }
+        })
+
+      if (!next.length) return
+      const same =
+        next.length === old.length && next.every((t, i) => t.remote === old[i].remote)
+      if (same) return
+
+      this.list = next
+      // 正在播放时不打断当前曲目，下次进入/切歌自然生效
+      if (!this.playing && !this._downloading) this.loadTrack(0, false)
+    },
 
     /* ---------- 播放器 ---------- */
     initAudio() {
@@ -223,10 +318,15 @@ export default {
       }
 
       on('onCanplay', () => {
+        this._waiting = false
         if (ctx.duration && ctx.duration > 0) this.duration = ctx.duration
+        if (this._wantPlay && !this.playing) ctx.play()
       })
 
       on('onPlay', () => {
+        this._started = true
+        this._waiting = false
+        this.stopWatchdog()
         this.playing = true
         this.stateText = '播放中'
         this.keepScreenOn()
@@ -245,10 +345,15 @@ export default {
       })
 
       on('onWaiting', () => {
+        // 在缓冲说明播放器已经开始拉流，不能当“没反应”处理
+        this._waiting = true
         this.stateText = '缓冲中'
       })
 
       on('onTimeUpdate', () => {
+        this._started = true
+        this._waiting = false
+        this.stopWatchdog()
         this.current = ctx.currentTime || 0
         if (ctx.duration && ctx.duration > 0) this.duration = ctx.duration
         if (this.stateText === '缓冲中') this.stateText = '播放中'
@@ -256,17 +361,115 @@ export default {
 
       on('onEnded', () => this.onEnded())
 
-      on('onError', () => {
-        this.playing = false
-        this.stateText = '加载失败'
-        this.releaseKeepScreenOn()
-        uni.showToast({
-          title: this._srcEmpty ? '尚未配置音频地址' : '音频加载失败，请检查地址',
-          icon: 'none',
-        })
-      })
+      on('onError', (e) => this.onAudioError(e))
 
       this.audio = ctx
+    },
+
+    /** 播放器报错：首次失败自动重建播放器重试一次，仍失败则把错误码显示出来 */
+    onAudioError(e) {
+      const code = (e && (e.errCode || e.code)) || ''
+      const msg = (e && (e.errMsg || e.message)) || ''
+      this.playing = false
+      this.releaseKeepScreenOn()
+      this.stopWatchdog()
+      console.warn('[audio] play error', code, msg, resolveSrc(this.track))
+
+      // 直链播不了时直接转下载，不再做无意义的重建重试
+      if (!this._srcEmpty && !this._dlTried) {
+        this.tryDownload()
+        return
+      }
+
+      this.stateText = code ? '加载失败 ' + code : '加载失败'
+      uni.showToast({
+        title: (this._srcEmpty ? '尚未配置音频地址' : '音频加载失败') + (code ? ' ' + code : ''),
+        icon: 'none',
+      })
+    },
+
+    /** 兜底：把音频下载成本地文件再播（部分机型和 CDN 头信息不兼容时直链播不了） */
+    /**
+     * 微信 downloadFile 的临时文件没有扩展名，iOS 播放器会报 10003 拒播，
+     * 这里复制一份带正确扩展名的文件到用户目录再播；其它端原样返回。
+     */
+    prepareLocalPath(tempPath, url) {
+      // #ifdef MP-WEIXIN
+      try {
+        const m = String(url).split('?')[0].match(/\.([a-zA-Z0-9]{2,5})$/)
+        const ext = m ? m[1].toLowerCase() : 'mp3'
+        const dest = wx.env.USER_DATA_PATH + '/zn-audio-' + (this.track.id || 'a') + '.' + ext
+        const fs = wx.getFileSystemManager()
+        try {
+          fs.unlinkSync(dest)
+        } catch (e) {}
+        fs.copyFileSync(tempPath, dest)
+        return dest
+      } catch (e) {
+        console.warn('[audio] copy temp file failed', e)
+      }
+      // #endif
+      return tempPath
+    },
+
+    tryDownload(autoplay) {
+      const src = resolveSrc(this.track)
+      if (!src || this._dlTried) return
+      this._dlTried = true
+      this._downloading = true
+      // 这条链路一旦用过，本次运行内后续曲目直接走下载，不再白等直链超时
+      this._directBroken = true
+      this.stateText = '加载音频 0%'
+      const token = (this._dlToken = (this._dlToken || 0) + 1)
+
+      const task = uni.downloadFile({
+        url: src,
+        success: (res) => {
+          if (token !== this._dlToken) return
+          this._downloading = false
+          if (!res || res.statusCode !== 200 || !res.tempFilePath) {
+            this.stateText = '加载失败'
+            return
+          }
+          if (this.audio) {
+            try {
+              this.audio.destroy()
+            } catch (e) {}
+          }
+          this.audio = null
+          this.initAudio()
+          this.audio.src = this.prepareLocalPath(res.tempFilePath, src)
+          if (autoplay === false) {
+            this.stateText = '轻触播放'
+          } else {
+            this.play()
+          }
+        },
+        fail: (err) => {
+          if (token !== this._dlToken) return
+          this._downloading = false
+          this.playing = false
+          this.releaseKeepScreenOn()
+          const msg = (err && (err.errMsg || err.message)) || ''
+          console.warn('[audio] download failed', msg)
+          if (/domain|\u5408\u6cd5\u57df\u540d/i.test(msg)) {
+            this.stateText = '需配置域名'
+            uni.showToast({ title: '请把云存储域名加入小程序合法域名', icon: 'none' })
+          } else {
+            this.stateText = '加载失败'
+            uni.showToast({ title: '音频下载失败，请检查网络', icon: 'none' })
+          }
+        },
+      })
+
+      if (task && task.onProgressUpdate) {
+        task.onProgressUpdate((p) => {
+          if (token !== this._dlToken) return
+          const v = (p && p.progress) || 0
+          // 不弹遮罩，进度只静静显示在唱片中央
+          if (!this._started) this.stateText = '加载音频 ' + v + '%'
+        })
+      }
     },
 
     /** 载入第 i 首；autoplay 为 true 时立即播放 */
@@ -282,24 +485,53 @@ export default {
       this.duration = t.duration || 0
       this.stateText = src ? '轻触播放' : '未配置地址'
       this._srcEmpty = !src
+      this._wantPlay = !!autoplay
+      this._started = false
+      this._waiting = false
+      this._watchTries = 0
+      this._dlTried = false
+      this._downloading = false
+      this._dlToken = (this._dlToken || 0) + 1
+      this.stopWatchdog()
 
-      this.audio.stop()
+      // 只在正在播放时才 stop：App 端对未开始播放的实例调 stop 可能中断后续 src 加载
+      if (this.playing) {
+        try {
+          this.audio.stop()
+        } catch (e) {}
+      }
+      this.playing = false
       if (!src) {
-        this.playing = false
         this.releaseKeepScreenOn()
         return
       }
 
-      this.audio.src = src
+      // 本次运行内直链已确认不可播：直接走下载再播，避免每首白等 3.5 秒
+      if (this._directBroken) {
+        this.stateText = '加载音频 0%'
+        this.tryDownload(autoplay)
+        return
+      }
+
+      try {
+        this.audio.src = src
+      } catch (e) {
+        console.warn('[audio] set src failed', e)
+      }
       if (autoplay) this.play()
     },
 
     play() {
+      if (this._downloading) return
       if (this._srcEmpty) {
         uni.showToast({ title: '请在 common/audio-list.js 填入音频地址', icon: 'none' })
         return
       }
       if (!this.audio) return
+      // 新换的曲目重新计一次自动重试机会
+      this._wantPlay = true
+      this._waiting = false
+      this._watchTries = 0
       // 已播到结尾时从头开始
       if (this.duration && this.current >= this.duration - 0.5) {
         this.audio.seek(0)
@@ -309,10 +541,43 @@ export default {
       this.playing = true
       this.stateText = '播放中'
       this.keepScreenOn()
+      this.startWatchdog()
+    },
+
+    /* 播放看门狗：3.5 秒内既没开始播也没报错，直接转下载播放 */
+    startWatchdog() {
+      this.stopWatchdog()
+      this._watch = setTimeout(() => {
+        this._watch = null
+        if (this._started || !this._wantPlay) return
+        // 正在缓冲就再给它一轮时间（大文件首包可能较慢），不要误切下载
+        if (this._waiting && this._watchTries < 1) {
+          this._watchTries += 1
+          this.stateText = '缓冲中'
+          this.startWatchdog()
+          return
+        }
+        const src = resolveSrc(this.track)
+        if (src && !this._dlTried) {
+          this.tryDownload()
+        } else {
+          this.playing = false
+          this.stateText = '未能播放'
+          this.releaseKeepScreenOn()
+        }
+      }, 8000)
+    },
+
+    stopWatchdog() {
+      if (this._watch) {
+        clearTimeout(this._watch)
+        this._watch = null
+      }
     },
 
     pause() {
       if (!this.audio) return
+      this._wantPlay = false
       this.audio.pause()
       this.playing = false
       this.stateText = '已暂停'
@@ -320,6 +585,10 @@ export default {
     },
 
     toggle() {
+      if (this._downloading) {
+        uni.showToast({ title: '正在加载音频，请稍候', icon: 'none' })
+        return
+      }
       if (this.playing) this.pause()
       else this.play()
     },
