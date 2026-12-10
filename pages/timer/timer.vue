@@ -344,7 +344,7 @@ export default {
       ctx.arc(cx, cy, radius, 0, Math.PI * 2)
       ctx.lineWidth = lineWidth
       ctx.lineCap = 'round'
-      ctx.strokeStyle = '#E3E9E4'
+      ctx.strokeStyle = '#EFE7DA'
       ctx.stroke()
 
       const r = Math.max(0, Math.min(1, ratio))
@@ -355,11 +355,11 @@ export default {
       const end = start + Math.PI * 2 * r
       const grad = ctx.createLinearGradient(w * 0.12, 0, w * 0.88, h)
       if (r > 0.2) {
-        grad.addColorStop(0, '#A9C6B4')
-        grad.addColorStop(1, '#6F8F7B')
+        grad.addColorStop(0, '#D3A37E')
+        grad.addColorStop(1, '#B67853')
       } else {
-        grad.addColorStop(0, '#DCC09D')
-        grad.addColorStop(1, '#A9764F')
+        grad.addColorStop(0, '#E8C9A8')
+        grad.addColorStop(1, '#C77F4E')
       }
 
       ctx.beginPath()
@@ -484,7 +484,7 @@ export default {
           stat.happy + ' · 平静 ' + stat.calm + ' · 焦躁 ' + stat.anxious,
         showCancel: false,
         confirmText: '再练一轮',
-        confirmColor: '#6F8F7B',
+        confirmColor: '#B67853',
         success: () => {
           this.doReset()
         },
@@ -501,7 +501,7 @@ export default {
         title: '重开本轮？',
         content: '已完成的 ' + this.segments.length + ' 段心情记录会被清空',
         confirmText: '重开',
-        confirmColor: '#6F8F7B',
+        confirmColor: '#B67853',
         success: (res) => {
           if (res.confirm) this.doReset()
         },
@@ -570,7 +570,7 @@ export default {
 </script>
 
 <style>
-/* ===== 整体：宣纸 → 青瓷 的纵向渐变，五段以渐变色带过渡 ===== */
+/* ===== 整体：宣纸 → 陶土 的纵向渐变（配色源自图标：陶土 #B67853 / 米白 #F9F1E4 / 深陶 #AC6B46） ===== */
 .page {
   position: relative;
   height: 100vh;
@@ -582,14 +582,14 @@ export default {
   background: linear-gradient(
     180deg,
     #faf7f1 0%,
-    #f7f9f3 30%,
-    #eff5f0 56%,
-    #e6f0ea 78%,
-    #dcebe5 100%
+    #f9f4ea 30%,
+    #f2ece0 56%,
+    #ede4d4 78%,
+    #e6dbC6 100%
   );
 }
 
-/* 柔光层：宣纸暖光 + 青瓷冷光，均压低不抢内容 */
+/* 柔光层：米白暖光 + 陶土暖光，均压低不抢内容 */
 .bg {
   position: absolute;
   top: 0;
@@ -613,7 +613,7 @@ export default {
   height: 480rpx;
   top: -220rpx;
   left: -160rpx;
-  background: radial-gradient(circle, #f2ead9 0%, rgba(242, 234, 217, 0) 70%);
+  background: radial-gradient(circle, #f7efe0 0%, rgba(247, 239, 224, 0) 70%);
 }
 
 .glow-b {
@@ -621,7 +621,7 @@ export default {
   height: 540rpx;
   top: -170rpx;
   right: -220rpx;
-  background: radial-gradient(circle, #d8e8dd 0%, rgba(216, 232, 221, 0) 70%);
+  background: radial-gradient(circle, #ecd9c3 0%, rgba(236, 217, 195, 0) 70%);
 }
 
 .zone {
@@ -641,14 +641,14 @@ export default {
 .brand {
   font-size: 40rpx;
   font-weight: 600;
-  color: #3b4740;
+  color: #4a3527;
   letter-spacing: 12rpx;
 }
 
 .sub {
   margin-top: 14rpx;
   font-size: 22rpx;
-  color: #93a096;
+  color: #a08a74;
   letter-spacing: 4rpx;
   display: flex;
   align-items: center;
@@ -657,17 +657,17 @@ export default {
 
 .sub-leaf {
   margin: 0 14rpx;
-  color: #7d9a86;
+  color: #b67853;
   font-weight: 700;
 }
 
-/* ② 周期区：自上而下淡入青瓷，作为卡片衬底 */
+/* ② 周期区：自上而下淡入陶土，作为卡片衬底 */
 .zone-cycle {
   padding: 24rpx 44rpx 10rpx;
   background: linear-gradient(
     180deg,
-    rgba(232, 242, 236, 0) 0%,
-    rgba(222, 237, 229, 0.55) 100%
+    rgba(236, 218, 195, 0) 0%,
+    rgba(228, 208, 178, 0.5) 100%
   );
 }
 
@@ -676,10 +676,10 @@ export default {
   padding: 22rpx 26rpx;
   box-sizing: border-box;
   border-radius: 32rpx;
-  border: 2rpx solid rgba(255, 255, 255, 0.85);
-  background: rgba(255, 255, 255, 0.66);
+  border: 2rpx solid rgba(255, 252, 244, 0.85);
+  background: rgba(255, 250, 240, 0.62);
   backdrop-filter: blur(10rpx);
-  box-shadow: 0 14rpx 34rpx rgba(96, 124, 108, 0.1), 0 2rpx 0 rgba(255, 255, 255, 0.75) inset;
+  box-shadow: 0 14rpx 34rpx rgba(182, 120, 83, 0.1), 0 2rpx 0 rgba(255, 255, 255, 0.75) inset;
 }
 
 .cycle-head {
@@ -690,14 +690,14 @@ export default {
 
 .cycle-title {
   font-size: 24rpx;
-  color: #6f7d73;
+  color: #8a7563;
   letter-spacing: 2rpx;
 }
 
 .cycle-meta {
   font-size: 24rpx;
   font-weight: 600;
-  color: #6f8f7b;
+  color: #a2603a;
 }
 
 .bars {
@@ -712,7 +712,7 @@ export default {
   height: 52rpx;
   margin-right: 8rpx;
   border-radius: 26rpx;
-  background: #edf1ec;
+  background: #efe7da;
   overflow: hidden;
   min-width: 34rpx;
 }
@@ -722,19 +722,19 @@ export default {
 }
 
 .bar.current {
-  background: #e6efe9;
+  background: #ebe1d0;
 }
 
 .bar.bar-happy {
-  background: #e9f3ec;
+  background: #ecdfc9;
 }
 
 .bar.bar-calm {
-  background: #e9f0f4;
+  background: #e8e2d3;
 }
 
 .bar.bar-anxious {
-  background: #f5ece3;
+  background: #f2e0cd;
 }
 
 .bar-fill {
@@ -746,7 +746,7 @@ export default {
 }
 
 .bar-fill.fill-running {
-  background: linear-gradient(135deg, #a9c6b4, #7f9f8a);
+  background: linear-gradient(135deg, #d3a37e, #b67853);
 }
 
 .bar-face {
@@ -769,15 +769,15 @@ export default {
 
 .foot-item {
   font-size: 22rpx;
-  color: #74857b;
+  color: #8a7563;
 }
 
 .foot-stat {
   font-size: 20rpx;
-  color: #7d8d84;
+  color: #97816d;
 }
 
-/* ③ 计时区：青瓷雾团，边缘向本色渐隐 */
+/* ③ 计时区：陶土雾团，边缘向本色渐隐 */
 .zone-timer {
   flex: 1 1 auto;
   min-height: 0;
@@ -787,9 +787,9 @@ export default {
   padding: 10rpx 0;
   background: radial-gradient(
     120% 76% at 50% 46%,
-    rgba(203, 227, 215, 0.6) 0%,
-    rgba(216, 235, 225, 0.3) 46%,
-    rgba(222, 238, 230, 0) 76%
+    rgba(228, 202, 172, 0.55) 0%,
+    rgba(236, 217, 195, 0.3) 46%,
+    rgba(242, 236, 224, 0) 76%
   );
 }
 
@@ -824,7 +824,7 @@ export default {
   font-size: 100rpx;
   font-weight: 300;
   line-height: 1.1;
-  color: #3b4740;
+  color: #4a3527;
   letter-spacing: 4rpx;
 }
 
@@ -845,18 +845,18 @@ export default {
 .state {
   margin-top: 14rpx;
   font-size: 24rpx;
-  color: #74857c;
+  color: #8a7563;
   letter-spacing: 3rpx;
 }
 
-/* ④ 选择区：青瓷→雾绿的横向色带，上下以渐变衔接 */
+/* ④ 选择区：米白→陶土的横向色带，上下以渐变衔接 */
 .zone-picker {
   padding: 18rpx 44rpx 10rpx;
   background: linear-gradient(
     180deg,
-    rgba(214, 232, 223, 0) 0%,
-    rgba(212, 231, 221, 0.5) 20%,
-    rgba(214, 232, 222, 0.74) 100%
+    rgba(236, 218, 195, 0) 0%,
+    rgba(234, 214, 189, 0.5) 20%,
+    rgba(233, 212, 184, 0.72) 100%
   );
 }
 
@@ -869,7 +869,7 @@ export default {
 .pick-label {
   width: 92rpx;
   font-size: 22rpx;
-  color: #6b7c71;
+  color: #7a6552;
   letter-spacing: 1rpx;
 }
 
@@ -885,27 +885,27 @@ export default {
   text-align: center;
   border-radius: 24rpx;
   font-size: 24rpx;
-  color: #6c7a72;
-  background: rgba(255, 255, 255, 0.7);
-  box-shadow: 0 4rpx 14rpx rgba(96, 124, 108, 0.06);
+  color: #7a6552;
+  background: rgba(255, 250, 240, 0.72);
+  box-shadow: 0 4rpx 14rpx rgba(182, 120, 83, 0.06);
 }
 
 .chip.is-active {
-  color: #fbfdfb;
+  color: #fdf9f2;
   font-weight: 500;
-  background: linear-gradient(135deg, #93b39f, #6f8f7b);
-  box-shadow: 0 8rpx 20rpx rgba(111, 143, 123, 0.26);
+  background: linear-gradient(135deg, #c1855f, #ac6b46);
+  box-shadow: 0 8rpx 20rpx rgba(172, 107, 70, 0.26);
 }
 
 .hint {
   margin: 16rpx 0 4rpx;
   font-size: 22rpx;
-  color: #6f8175;
+  color: #7d6a58;
   letter-spacing: 2rpx;
   text-align: center;
 }
 
-/* ⑤ 操作区：底部沉淀的青瓷色，向按钮条加深 */
+/* ⑤ 操作区：底部沉淀的陶土色，向按钮条加深 */
 .zone-actions {
   display: flex;
   align-items: center;
@@ -913,9 +913,9 @@ export default {
   padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
   background: linear-gradient(
     180deg,
-    rgba(214, 234, 223, 0) 0%,
-    rgba(200, 222, 210, 0.8) 24%,
-    rgba(184, 210, 196, 0.95) 100%
+    rgba(236, 218, 195, 0) 0%,
+    rgba(226, 202, 172, 0.78) 24%,
+    rgba(213, 185, 152, 0.95) 100%
   );
 }
 
@@ -933,17 +933,17 @@ export default {
 .btn.ghost {
   flex: 1;
   margin-right: 22rpx;
-  color: #4f5f56;
-  background: rgba(255, 255, 255, 0.8);
-  box-shadow: 0 8rpx 20rpx rgba(96, 124, 108, 0.1);
+  color: #6a5648;
+  background: rgba(255, 251, 244, 0.85);
+  box-shadow: 0 8rpx 20rpx rgba(182, 120, 83, 0.1);
 }
 
 .btn.primary {
   flex: 1.5;
-  color: #fbfdfb;
+  color: #fdf9f2;
   font-weight: 500;
-  background: linear-gradient(135deg, #8aa894, #5f7f6b);
-  box-shadow: 0 14rpx 28rpx rgba(95, 127, 107, 0.3);
+  background: linear-gradient(135deg, #c1855f, #a2603a);
+  box-shadow: 0 14rpx 28rpx rgba(162, 96, 58, 0.3);
 }
 
 .btn.ghost:active,
@@ -993,8 +993,8 @@ export default {
 }
 
 .face.mood-happy {
-  background: #e9f3ec;
-  color: #5f8a6e;
+  background: #ecdfc9;
+  color: #9c6f45;
 }
 
 .face.mood-happy .mouth {
@@ -1005,8 +1005,8 @@ export default {
 }
 
 .face.mood-calm {
-  background: #e9f0f4;
-  color: #6b8794;
+  background: #e8e2d3;
+  color: #6e6a55;
 }
 
 .face.mood-calm .mouth {
@@ -1017,8 +1017,8 @@ export default {
 }
 
 .face.mood-anxious {
-  background: #f5ece3;
-  color: #a97b5b;
+  background: #f2e0cd;
+  color: #b25c33;
 }
 
 .face.mood-anxious .mouth {
@@ -1038,7 +1038,7 @@ export default {
   z-index: 20;
   display: flex;
   align-items: flex-end;
-  background: rgba(43, 54, 48, 0.36);
+  background: rgba(58, 42, 30, 0.36);
   backdrop-filter: blur(6px);
 }
 
@@ -1047,7 +1047,7 @@ export default {
   padding: 44rpx 40rpx 56rpx;
   box-sizing: border-box;
   border-radius: 40rpx 40rpx 0 0;
-  background: #fdfcf8;
+  background: #fdf8ee;
   animation: sheet-up 0.24s ease-out;
 }
 
@@ -1066,7 +1066,7 @@ export default {
   text-align: center;
   font-size: 34rpx;
   font-weight: 600;
-  color: #3b4740;
+  color: #4a3527;
   letter-spacing: 2rpx;
 }
 
@@ -1074,7 +1074,7 @@ export default {
   margin-top: 12rpx;
   text-align: center;
   font-size: 24rpx;
-  color: #8b9a91;
+  color: #a08a74;
 }
 
 .mood-row {
@@ -1097,7 +1097,7 @@ export default {
 .mood-label {
   margin-top: 20rpx;
   font-size: 26rpx;
-  color: #52615a;
+  color: #5c4a3a;
   letter-spacing: 2rpx;
 }
 
@@ -1105,6 +1105,6 @@ export default {
   margin-top: 40rpx;
   text-align: center;
   font-size: 22rpx;
-  color: #a7b3ab;
+  color: #b0a08c;
 }
 </style>

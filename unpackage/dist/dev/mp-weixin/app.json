@@ -6,8 +6,8 @@
   "window": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "正念时钟",
-    "navigationBarBackgroundColor": "#FBF8F4",
-    "backgroundColor": "#E9F3F3"
+    "navigationBarBackgroundColor": "#FAF7F1",
+    "backgroundColor": "#EDE4D4"
   },
   "usingComponents": {}
 }

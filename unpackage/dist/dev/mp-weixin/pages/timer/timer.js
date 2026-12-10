@@ -507,7 +507,7 @@ var _default = {
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       ctx.lineWidth = lineWidth;
       ctx.lineCap = 'round';
-      ctx.strokeStyle = '#E3E9E4';
+      ctx.strokeStyle = '#EFE7DA';
       ctx.stroke();
       var r = Math.max(0, Math.min(1, ratio));
       if (r <= 0.001) return;
@@ -517,11 +517,11 @@ var _default = {
       var end = start + Math.PI * 2 * r;
       var grad = ctx.createLinearGradient(w * 0.12, 0, w * 0.88, h);
       if (r > 0.2) {
-        grad.addColorStop(0, '#A9C6B4');
-        grad.addColorStop(1, '#6F8F7B');
+        grad.addColorStop(0, '#D3A37E');
+        grad.addColorStop(1, '#B67853');
       } else {
-        grad.addColorStop(0, '#DCC09D');
-        grad.addColorStop(1, '#A9764F');
+        grad.addColorStop(0, '#E8C9A8');
+        grad.addColorStop(1, '#C77F4E');
       }
       ctx.beginPath();
       ctx.arc(cx, cy, radius, start, end);
@@ -640,7 +640,7 @@ var _default = {
         content: '共 ' + this.blockCount + ' 段、' + this.cycleMin + ' 分钟\n高兴 ' + stat.happy + ' · 平静 ' + stat.calm + ' · 焦躁 ' + stat.anxious,
         showCancel: false,
         confirmText: '再练一轮',
-        confirmColor: '#6F8F7B',
+        confirmColor: '#B67853',
         success: function success() {
           _this3.doReset();
         }
@@ -656,7 +656,7 @@ var _default = {
         title: '重开本轮？',
         content: '已完成的 ' + this.segments.length + ' 段心情记录会被清空',
         confirmText: '重开',
-        confirmColor: '#6F8F7B',
+        confirmColor: '#B67853',
         success: function success(res) {
           if (res.confirm) _this4.doReset();
         }
