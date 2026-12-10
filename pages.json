@@ -1,0 +1,20 @@
+{
+  "pages": [
+    {
+      "path": "pages/timer/timer",
+      "style": {
+        "navigationBarTitleText": "正念时钟",
+        "navigationBarBackgroundColor": "#FBF8F4",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#E9F3F3",
+        "backgroundTextStyle": "light"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "正念时钟",
+    "navigationBarBackgroundColor": "#FBF8F4",
+    "backgroundColor": "#E9F3F3"
+  }
+}
