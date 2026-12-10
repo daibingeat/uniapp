@@ -1,6 +1,7 @@
 {
   "pages": [
-    "pages/timer/timer"
+    "pages/timer/timer",
+    "pages/audio/audio"
   ],
   "subPackages": [],
   "window": {

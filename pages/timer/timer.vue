@@ -6,13 +6,27 @@
       <view class="glow glow-b"></view>
     </view>
 
-    <!-- ① 标题区 -->
+<!-- ① 标题区 -->
     <view class="zone zone-header">
-      <view class="brand">正念时钟</view>
-      <view class="sub">
-        <text class="sub-leaf">·</text>
-        <text>改变从心开始</text>
-        <text class="sub-leaf">·</text>
+      <view class="header-row">
+        <view class="header-side"></view>
+        <view class="header-main">
+          <view class="brand">正念时钟</view>
+          <view class="sub">
+            <text class="sub-leaf">·</text>
+            <text>改变从心开始</text>
+            <text class="sub-leaf">·</text>
+          </view>
+        </view>
+        <view class="header-side header-right">
+          <view class="audio-entry" @click="goAudio">
+            <view class="eq">
+              <view class="eq-bar eq-1"></view>
+              <view class="eq-bar eq-2"></view>
+              <view class="eq-bar eq-3"></view>
+            </view>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -39,6 +53,8 @@
             ></view>
             <view v-if="seg.status === 'done'" class="bar-face">
               <view class="face small" :class="'mood-' + seg.mood">
+                <view class="brow brow-l"></view>
+                <view class="brow brow-r"></view>
                 <view class="eye eye-l"></view>
                 <view class="eye eye-r"></view>
                 <view class="mouth"></view>
@@ -52,7 +68,8 @@
         </view>
       </view>
     </view>
-<!-- ③ 计时圆环（占据中段剩余空间） -->
+
+    <!-- ③ 计时圆环（占据中段剩余空间） -->
     <view class="zone zone-timer">
       <view class="dial-wrap">
         <canvas type="2d" id="dial" class="dial-canvas"></canvas>
@@ -111,6 +128,8 @@
             @click="chooseMood(m.key)"
           >
             <view class="face large" :class="'mood-' + m.key">
+              <view class="brow brow-l"></view>
+              <view class="brow brow-r"></view>
               <view class="eye eye-l"></view>
               <view class="eye eye-r"></view>
               <view class="mouth"></view>
@@ -200,6 +219,9 @@ export default {
     this.timer = null
     this.ctx = null
     this.size = { w: 0, h: 0 }
+    this.bellStart = null
+    this.bellEnd = null
+    this.initBells()
     this.buildPlan()
     this.buildSegs()
     this.enterBlock(false)
@@ -225,13 +247,77 @@ export default {
 
   onHide() {
     this.stopTimer()
+    // 后台时不保持常亮，交还系统省电策略
+    this.releaseKeepScreenOn()
   },
 
   onUnload() {
     this.stopTimer()
+    this.releaseKeepScreenOn()
+    this.destroyBells()
   },
 
   methods: {
+    /* ---------- 钟声 ---------- */
+    // 开始=单声清亮，结束=两声沉厚；音频由脚本合成的磬声
+    initBells() {
+      if (this.bellStart) return
+      try {
+        this.bellStart = uni.createInnerAudioContext()
+        this.bellStart.src = '/static/bell-start.wav'
+        this.bellStart.obeyMuteSwitch = false
+        this.bellEnd = uni.createInnerAudioContext()
+        this.bellEnd.src = '/static/bell-end.wav'
+        this.bellEnd.obeyMuteSwitch = false
+      } catch (e) {}
+    },
+
+    playBell(which) {
+      const bell = which === 'end' ? this.bellEnd : this.bellStart
+      if (!bell) return
+      try {
+        bell.stop()
+        bell.play()
+      } catch (e) {}
+    },
+
+    destroyBells() {
+      try {
+        if (this.bellStart) this.bellStart.destroy()
+        if (this.bellEnd) this.bellEnd.destroy()
+      } catch (e) {}
+      this.bellStart = null
+      this.bellEnd = null
+    },
+
+    /* ---------- 常亮控制 ---------- */
+    // 计时运行期间保持屏幕常亮：小程序用 uni.setKeepScreenOn，App 端用 plus.screen
+    keepScreenOn() {
+      if (this._keepOn) return
+      this._keepOn = true
+      // #ifdef MP-WEIXIN || APP-PLUS
+      uni.setKeepScreenOn && uni.setKeepScreenOn({ keepScreenOn: true })
+      // #endif
+      // #ifdef APP-PLUS
+      if (typeof plus !== 'undefined' && plus.screen && plus.screen.setKeepScreenOn) {
+        plus.screen.setKeepScreenOn(true)
+      }
+      // #endif
+    },
+
+    releaseKeepScreenOn() {
+      if (!this._keepOn) return
+      this._keepOn = false
+      // #ifdef MP-WEIXIN || APP-PLUS
+      uni.setKeepScreenOn && uni.setKeepScreenOn({ keepScreenOn: false })
+      // #endif
+      // #ifdef APP-PLUS
+      if (typeof plus !== 'undefined' && plus.screen && plus.screen.setKeepScreenOn) {
+        plus.screen.setKeepScreenOn(false)
+      }
+      // #endif
+    },
+
     /* ---------- 周期与段计划 ---------- */
     buildPlan() {
       const list = []
@@ -413,12 +499,15 @@ export default {
       if (this.showMood) return
       let remaining = this.remaining
       if (remaining <= 0) remaining = this.duration
+      // 新段起跑才敲钟；暂停后续跑不重复响
+      if (remaining >= this.duration) this.playBell('start')
       this.endAt = Date.now() + remaining * 1000
       this.running = true
       this.remaining = remaining
       this.timeText = formatTime(remaining)
       this.stateText = this.stageLabel('专注中')
       this.btnText = '暂停'
+      this.keepScreenOn()
       this.startTimer()
       this.draw(remaining / this.duration)
     },
@@ -432,6 +521,7 @@ export default {
       this.timeText = formatTime(left)
       this.stateText = this.stageLabel('已暂停')
       this.btnText = '继续'
+      this.releaseKeepScreenOn()
       this.draw(left / this.duration)
       this.currentProgress = Math.round((1 - left / this.duration) * 100)
     },
@@ -448,6 +538,8 @@ export default {
       this.btnText = '开始'
       this.draw(0)
       uni.vibrateLong({})
+      this.playBell('end')
+      this.releaseKeepScreenOn()
       this.moodStage = this.segments.length + 1
       this.moodStageMin = this.plan[this.segments.length] || this.durationMin
       this.showMood = true
@@ -562,8 +654,12 @@ export default {
       this.enterBlock(false)
     },
 
-    onTapDial() {
+onTapDial() {
       this.onToggle()
+    },
+
+    goAudio() {
+      uni.navigateTo({ url: '/pages/audio/audio' })
     },
   },
 }
@@ -634,8 +730,70 @@ export default {
 
 /* ① 标题区：宣纸本色 */
 .zone-header {
-  padding: 40rpx 44rpx 26rpx;
+  padding: 26rpx 34rpx 22rpx;
+}
+
+.header-row {
+  display: flex;
+  align-items: center;
+}
+
+.header-side {
+  flex: none;
+  width: 96rpx;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.header-right {
+  justify-content: flex-end;
+}
+
+.header-main {
+  flex: 1;
   text-align: center;
+}
+
+/* 音频入口：圆形毛玻璃按钮 + 三根音量柱 */
+.audio-entry {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 250, 240, 0.78);
+  box-shadow: 0 6rpx 16rpx rgba(182, 120, 83, 0.1), 0 0 0 2rpx rgba(255, 252, 244, 0.9) inset;
+}
+
+.audio-entry:active {
+  opacity: 0.8;
+}
+
+.eq {
+  display: flex;
+  align-items: flex-end;
+  height: 30rpx;
+}
+
+.eq-bar {
+  width: 7rpx;
+  margin: 0 3rpx;
+  border-radius: 4rpx;
+  background: linear-gradient(180deg, #c1855f, #a2603a);
+}
+
+.eq-1 {
+  height: 14rpx;
+}
+
+.eq-2 {
+  height: 30rpx;
+}
+
+.eq-3 {
+  height: 20rpx;
 }
 
 .brand {
@@ -951,28 +1109,50 @@ export default {
   opacity: 0.86;
 }
 
-/* 心情脸（em 控制尺寸） */
+/* 心情脸（em 控制尺寸）：三种情绪靠眼型/眉/嘴型 + 拉开色相区分 */
 .face {
   position: relative;
   width: 1em;
   height: 1em;
   border-radius: 50%;
   box-sizing: border-box;
+  box-shadow: inset 0 0 0 3rpx rgba(255, 255, 255, 0.5);
 }
 
 .face.small {
-  font-size: 32rpx;
+  font-size: 44rpx;
 }
 
 .face.large {
-  font-size: 112rpx;
+  font-size: 132rpx;
+}
+
+/* 眉毛：仅焦躁显示（倒八字） */
+.face .brow {
+  display: none;
+  position: absolute;
+  top: 14%;
+  width: 20%;
+  height: 7%;
+  border-radius: 4rpx;
+  background: currentColor;
+}
+
+.face .brow-l {
+  left: 16%;
+  transform: rotate(22deg);
+}
+
+.face .brow-r {
+  right: 16%;
+  transform: rotate(-22deg);
 }
 
 .face .eye {
   position: absolute;
-  top: 30%;
-  width: 10%;
-  height: 10%;
+  top: 32%;
+  width: 11%;
+  height: 11%;
   border-radius: 50%;
   background: currentColor;
 }
@@ -992,39 +1172,59 @@ export default {
   background: currentColor;
 }
 
+/* 高兴：暖金 + 圆眼 + 大笑嘴 */
 .face.mood-happy {
-  background: #ecdfc9;
-  color: #9c6f45;
+  background: #f3e3bd;
+  color: #a07214;
+}
+
+.face.mood-happy .eye {
+  top: 30%;
+  width: 13%;
+  height: 13%;
 }
 
 .face.mood-happy .mouth {
-  bottom: 20%;
-  width: 36%;
-  height: 18%;
+  bottom: 14%;
+  width: 46%;
+  height: 26%;
   border-radius: 0 0 100% 100%;
 }
 
+/* 平静：雾蓝灰 + 眯线眼 + 浅笑弧（小尺寸下与眼线拉开差异） */
 .face.mood-calm {
-  background: #e8e2d3;
-  color: #6e6a55;
+  background: #e3e0d6;
+  color: #526069;
+}
+
+.face.mood-calm .eye {
+  top: 36%;
+  width: 27%;
+  height: 7%;
+  border-radius: 4rpx;
 }
 
 .face.mood-calm .mouth {
-  bottom: 26%;
-  width: 30%;
-  height: 7%;
-  border-radius: 6rpx;
+  bottom: 24%;
+  width: 38%;
+  height: 13%;
+  border-radius: 0 0 100% 100%;
 }
 
+/* 焦躁：砖红 + 圆眼 + 倒八眉 + 潄嘴 */
 .face.mood-anxious {
-  background: #f2e0cd;
-  color: #b25c33;
+  background: #f6dfc9;
+  color: #bf5527;
+}
+
+.face.mood-anxious .brow {
+  display: block;
 }
 
 .face.mood-anxious .mouth {
-  bottom: 18%;
-  width: 36%;
-  height: 18%;
+  bottom: 30%;
+  width: 42%;
+  height: 20%;
   border-radius: 100% 100% 0 0;
 }
 

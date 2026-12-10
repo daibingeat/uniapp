@@ -276,6 +276,25 @@ exports.default = void 0;
 //
 //
 //
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
 
 var CYCLES = [30, 60, 90];
 
@@ -362,6 +381,9 @@ var _default = {
       w: 0,
       h: 0
     };
+    this.bellStart = null;
+    this.bellEnd = null;
+    this.initBells();
     this.buildPlan();
     this.buildSegs();
     this.enterBlock(false);
@@ -384,11 +406,60 @@ var _default = {
   },
   onHide: function onHide() {
     this.stopTimer();
+    // 后台时不保持常亮，交还系统省电策略
+    this.releaseKeepScreenOn();
   },
   onUnload: function onUnload() {
     this.stopTimer();
+    this.releaseKeepScreenOn();
+    this.destroyBells();
   },
   methods: {
+    /* ---------- 钟声 ---------- */
+    // 开始=单声清亮，结束=两声沉厚；音频由脚本合成的磬声
+    initBells: function initBells() {
+      if (this.bellStart) return;
+      try {
+        this.bellStart = uni.createInnerAudioContext();
+        this.bellStart.src = '/static/bell-start.wav';
+        this.bellStart.obeyMuteSwitch = false;
+        this.bellEnd = uni.createInnerAudioContext();
+        this.bellEnd.src = '/static/bell-end.wav';
+        this.bellEnd.obeyMuteSwitch = false;
+      } catch (e) {}
+    },
+    playBell: function playBell(which) {
+      var bell = which === 'end' ? this.bellEnd : this.bellStart;
+      if (!bell) return;
+      try {
+        bell.stop();
+        bell.play();
+      } catch (e) {}
+    },
+    destroyBells: function destroyBells() {
+      try {
+        if (this.bellStart) this.bellStart.destroy();
+        if (this.bellEnd) this.bellEnd.destroy();
+      } catch (e) {}
+      this.bellStart = null;
+      this.bellEnd = null;
+    },
+    /* ---------- 常亮控制 ---------- */
+    // 计时运行期间保持屏幕常亮：小程序用 uni.setKeepScreenOn，App 端用 plus.screen
+    keepScreenOn: function keepScreenOn() {
+      if (this._keepOn) return;
+      this._keepOn = true;
+      uni.setKeepScreenOn && uni.setKeepScreenOn({
+        keepScreenOn: true
+      });
+    },
+    releaseKeepScreenOn: function releaseKeepScreenOn() {
+      if (!this._keepOn) return;
+      this._keepOn = false;
+      uni.setKeepScreenOn && uni.setKeepScreenOn({
+        keepScreenOn: false
+      });
+    },
     /* ---------- 周期与段计划 ---------- */buildPlan: function buildPlan() {
       var list = [];
       var left = this.cycleMin;
@@ -571,12 +642,15 @@ var _default = {
       if (this.showMood) return;
       var remaining = this.remaining;
       if (remaining <= 0) remaining = this.duration;
+      // 新段起跑才敲钟；暂停后续跑不重复响
+      if (remaining >= this.duration) this.playBell('start');
       this.endAt = Date.now() + remaining * 1000;
       this.running = true;
       this.remaining = remaining;
       this.timeText = formatTime(remaining);
       this.stateText = this.stageLabel('专注中');
       this.btnText = '暂停';
+      this.keepScreenOn();
       this.startTimer();
       this.draw(remaining / this.duration);
     },
@@ -589,6 +663,7 @@ var _default = {
       this.timeText = formatTime(left);
       this.stateText = this.stageLabel('已暂停');
       this.btnText = '继续';
+      this.releaseKeepScreenOn();
       this.draw(left / this.duration);
       this.currentProgress = Math.round((1 - left / this.duration) * 100);
     },
@@ -603,6 +678,8 @@ var _default = {
       this.btnText = '开始';
       this.draw(0);
       uni.vibrateLong({});
+      this.playBell('end');
+      this.releaseKeepScreenOn();
       this.moodStage = this.segments.length + 1;
       this.moodStageMin = this.plan[this.segments.length] || this.durationMin;
       this.showMood = true;
@@ -732,6 +809,11 @@ var _default = {
     },
     onTapDial: function onTapDial() {
       this.onToggle();
+    },
+    goAudio: function goAudio() {
+      uni.navigateTo({
+        url: '/pages/audio/audio'
+      });
     }
   }
 };
