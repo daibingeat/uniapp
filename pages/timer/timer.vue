@@ -11,7 +11,6 @@
       <view class="header-row">
         <view class="header-side"></view>
         <view class="header-main">
-          <view class="brand">正念时钟</view>
           <view class="sub">
             <text class="sub-leaf">·</text>
             <text>改变从心开始</text>
@@ -137,7 +136,7 @@
             <text class="mood-label">{{ m.label }}</text>
           </view>
         </view>
-        <view class="sheet-hint">选择后自动进入下一段</view>
+        <view class="sheet-hint">选择后轻触开始，进入下一段</view>
       </view>
     </view>
   </view>
@@ -272,7 +271,7 @@ export default {
     this.bellEnd = null
     this._keepOn = false
     this.initBells()
-    this.enterBlock(false)
+    this.enterBlock()
   },
 
   onReady() {
@@ -303,16 +302,26 @@ export default {
     this.destroyBells()
   },
 
-  methods: {
-    /* ---------- 钟声（开始=单声清亮，结束=两声沉厚） ---------- */
+methods: {
+    /* ---------- 进入音频页 ---------- */
+    goAudio() {
+      uni.navigateTo({
+        url: '/pages/audio/audio',
+        fail: () => {
+          uni.showToast({ title: '音频页打开失败', icon: 'none' })
+        }
+      })
+    },
+
+    /* ---------- 磬声（开始=一声清越，结束=一声沉远，余音渐隐） ---------- */
     initBells() {
       if (this.bellStart) return
       try {
         this.bellStart = uni.createInnerAudioContext()
-        this.bellStart.src = '/static/bell-start.wav'
+        this.bellStart.src = '/static/bell-start.mp3'
         this.bellStart.obeyMuteSwitch = false
         this.bellEnd = uni.createInnerAudioContext()
-        this.bellEnd.src = '/static/bell-end.wav'
+        this.bellEnd.src = '/static/bell-end.mp3'
         this.bellEnd.obeyMuteSwitch = false
       } catch (e) {}
     },
@@ -453,7 +462,7 @@ export default {
     start() {
       if (this.showMood) return
       const remaining = this.remaining > 0 ? this.remaining : this.duration
-      // 新段起跑才敲钟；暂停续跑不重复响
+      // 新段起跑才敲磬；暂停续跑不重复响
       if (remaining >= this.duration) this.playBell('start')
       this.endAt = Date.now() + remaining * 1000
       this.running = true
@@ -481,8 +490,8 @@ export default {
     },
 
     /* ---------- 段与周期 ---------- */
-    /** 进入第 segments.length 段；autoStart 为 true 时立即开始 */
-    enterBlock(autoStart) {
+    /** 进入第 segments.length 段，等待用户轻触开始 */
+    enterBlock() {
       const idx = this.segments.length
       if (idx >= this.blockCount) return
       this.duration = this.plan[idx] * 60
@@ -492,7 +501,6 @@ export default {
       this.stateText = '轻触开始'
       this.btnText = '开始'
       this.draw(1)
-      if (autoStart) this.start()
     },
 
     onBlockDone() {
@@ -522,7 +530,7 @@ export default {
         this.cycleComplete()
         return
       }
-      this.enterBlock(true)
+      this.enterBlock()
     },
 
     cycleComplete() {
@@ -576,7 +584,7 @@ export default {
       this.showMood = false
       this.moodStage = 1
       this.running = false
-      this.enterBlock(false)
+      this.enterBlock()
     },
 
     onPickCycle(min) {
@@ -587,7 +595,7 @@ export default {
       if (PRESETS_BY_CYCLE[min].indexOf(this.durationMin) < 0) {
         this.durationMin = DEFAULT_MIN_BY_CYCLE[min]
       }
-      this.enterBlock(false)
+      this.enterBlock()
     },
 
     onPickPreset(min) {
@@ -595,7 +603,7 @@ export default {
       if (!this.canReplan() || !min) return
       if (!this.presets.some((p) => p.min === min)) return
       this.durationMin = min
-      this.enterBlock(false)
+      this.enterBlock()
     },
 
     onTapDial() {
@@ -692,6 +700,7 @@ export default {
 
 .header-main {
   flex: 1;
+  min-width: 0;
   text-align: center;
 }
 
@@ -736,25 +745,22 @@ export default {
   height: 20rpx;
 }
 
-.brand {
-  font-size: 40rpx;
+/* 主标语：即页面主标题 */
+.sub {
+  font-size: 42rpx;
   font-weight: 600;
   color: #4a3527;
-  letter-spacing: 12rpx;
-}
-
-.sub {
-  margin-top: 14rpx;
-  font-size: 22rpx;
-  color: #a08a74;
-  letter-spacing: 4rpx;
+  letter-spacing: 3rpx;
+  line-height: 1.3;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .sub-leaf {
-  margin: 0 14rpx;
+  margin: 0 12rpx;
+  font-size: 34rpx;
   color: #b67853;
   font-weight: 700;
 }

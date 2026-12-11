@@ -606,6 +606,14 @@
 
 
 
+
+
+
+
+
+
+
+
 /* ===== 整体：宣纸 → 陶土 的纵向渐变（配色源自图标：陶土 #B67853 / 米白 #F9F1E4 / 深陶 #AC6B46） ===== */
 .page {
   position: relative;
@@ -683,6 +691,7 @@
 }
 .header-main {
   flex: 1;
+  min-width: 0;
   text-align: center;
 }
 /* 音频入口：圆形毛玻璃按钮 + 三根音量柱 */
@@ -719,23 +728,21 @@
 .eq-3 {
   height: 20rpx;
 }
-.brand {
-  font-size: 40rpx;
+/* 主标语：即页面主标题 */
+.sub {
+  font-size: 42rpx;
   font-weight: 600;
   color: #4a3527;
-  letter-spacing: 12rpx;
-}
-.sub {
-  margin-top: 14rpx;
-  font-size: 22rpx;
-  color: #a08a74;
-  letter-spacing: 4rpx;
+  letter-spacing: 3rpx;
+  line-height: 1.3;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .sub-leaf {
-  margin: 0 14rpx;
+  margin: 0 12rpx;
+  font-size: 34rpx;
   color: #b67853;
   font-weight: 700;
 }

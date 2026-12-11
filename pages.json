@@ -25,6 +25,7 @@
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "正念时钟",
     "navigationBarBackgroundColor": "#FAF7F1",
-    "backgroundColor": "#EDE4D4"
+    "backgroundColor": "#EDE4D4",
+    "backgroundTextStyle": "light"
   }
 }

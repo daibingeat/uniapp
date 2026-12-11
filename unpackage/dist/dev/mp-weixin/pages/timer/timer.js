@@ -295,7 +295,6 @@ exports.default = void 0;
 //
 //
 //
-//
 
 var CYCLES = [30, 60, 90];
 
@@ -440,7 +439,7 @@ var _default = {
     this.bellEnd = null;
     this._keepOn = false;
     this.initBells();
-    this.enterBlock(false);
+    this.enterBlock();
   },
   onReady: function onReady() {
     this.initCanvas();
@@ -467,14 +466,25 @@ var _default = {
     this.destroyBells();
   },
   methods: {
-    /* ---------- 钟声（开始=单声清亮，结束=两声沉厚） ---------- */initBells: function initBells() {
+    /* ---------- 进入音频页 ---------- */goAudio: function goAudio() {
+      uni.navigateTo({
+        url: '/pages/audio/audio',
+        fail: function fail() {
+          uni.showToast({
+            title: '音频页打开失败',
+            icon: 'none'
+          });
+        }
+      });
+    },
+    /* ---------- 磬声（开始=一声清越，结束=一声沉远，余音渐隐） ---------- */initBells: function initBells() {
       if (this.bellStart) return;
       try {
         this.bellStart = uni.createInnerAudioContext();
-        this.bellStart.src = '/static/bell-start.wav';
+        this.bellStart.src = '/static/bell-start.mp3';
         this.bellStart.obeyMuteSwitch = false;
         this.bellEnd = uni.createInnerAudioContext();
-        this.bellEnd.src = '/static/bell-end.wav';
+        this.bellEnd.src = '/static/bell-end.mp3';
         this.bellEnd.obeyMuteSwitch = false;
       } catch (e) {}
     },
@@ -601,7 +611,7 @@ var _default = {
     start: function start() {
       if (this.showMood) return;
       var remaining = this.remaining > 0 ? this.remaining : this.duration;
-      // 新段起跑才敲钟；暂停续跑不重复响
+      // 新段起跑才敲磬；暂停续跑不重复响
       if (remaining >= this.duration) this.playBell('start');
       this.endAt = Date.now() + remaining * 1000;
       this.running = true;
@@ -627,8 +637,8 @@ var _default = {
       this.currentProgress = Math.round((1 - left / this.duration) * 100);
     },
     /* ---------- 段与周期 ---------- */
-    /** 进入第 segments.length 段；autoStart 为 true 时立即开始 */
-    enterBlock: function enterBlock(autoStart) {
+    /** 进入第 segments.length 段，等待用户轻触开始 */
+    enterBlock: function enterBlock() {
       var idx = this.segments.length;
       if (idx >= this.blockCount) return;
       this.duration = this.plan[idx] * 60;
@@ -638,7 +648,6 @@ var _default = {
       this.stateText = '轻触开始';
       this.btnText = '开始';
       this.draw(1);
-      if (autoStart) this.start();
     },
     onBlockDone: function onBlockDone() {
       this.stopTimer();
@@ -670,7 +679,7 @@ var _default = {
         this.cycleComplete();
         return;
       }
-      this.enterBlock(true);
+      this.enterBlock();
     },
     cycleComplete: function cycleComplete() {
       var _this4 = this;
@@ -728,7 +737,7 @@ var _default = {
       this.showMood = false;
       this.moodStage = 1;
       this.running = false;
-      this.enterBlock(false);
+      this.enterBlock();
     },
     onPickCycle: function onPickCycle(min) {
       min = Number(min);
@@ -738,7 +747,7 @@ var _default = {
       if (PRESETS_BY_CYCLE[min].indexOf(this.durationMin) < 0) {
         this.durationMin = DEFAULT_MIN_BY_CYCLE[min];
       }
-      this.enterBlock(false);
+      this.enterBlock();
     },
     onPickPreset: function onPickPreset(min) {
       min = Number(min);
@@ -747,7 +756,7 @@ var _default = {
         return p.min === min;
       })) return;
       this.durationMin = min;
-      this.enterBlock(false);
+      this.enterBlock();
     },
     onTapDial: function onTapDial() {
       this.onToggle();
