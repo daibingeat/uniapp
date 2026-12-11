@@ -1,0 +1,19 @@
+# uni-app build output and packaging cache
+/unpackage/cache/
+/unpackage/dist/
+/unpackage/release/
+
+# Keep unpackage/res/icons: referenced by manifest.json
+
+# Local development settings
+/.hbuilderx/
+project.private.config.json
+
+# Installed dependencies and local logs
+node_modules/
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
