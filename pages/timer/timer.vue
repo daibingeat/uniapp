@@ -71,7 +71,20 @@
     <!-- ③ 计时圆环（占据中段剩余空间） -->
     <view class="zone zone-timer">
       <view class="dial-wrap">
-        <canvas type="2d" id="dial" class="dial-canvas"></canvas>
+        <!-- App 端不支持 canvas 2d 节点能力（只有微信/抖音小程序支持），改用 CSS 圆环，保证一定显示 -->
+        <!-- #ifdef APP-PLUS -->
+        <view class="dial-ring" :style="ringStyle"></view>
+        <!-- 圆头端点：对齐小程序 canvas 版 lineCap='round' 的视觉 -->
+        <view v-if="capsOn" class="cap-rot">
+          <view class="dial-cap" :style="capStartStyle"></view>
+        </view>
+        <view v-if="capsOn" class="cap-rot" :style="capRotStyle">
+          <view class="dial-cap" :style="capEndStyle"></view>
+        </view>
+        <!-- #endif -->
+        <!-- #ifndef APP-PLUS -->
+        <canvas type="2d" id="dial" canvas-id="dial" class="dial-canvas"></canvas>
+        <!-- #endif -->
         <view class="dial-center" @click="onTapDial">
           <view class="time" :class="{ 'is-running': running }">{{ timeText }}</view>
           <view class="state">{{ stateText }}</view>
@@ -143,6 +156,8 @@
 </template>
 
 <script>
+import { isApp, staticSources } from '../../common/app-audio.js'
+
 const CYCLES = [30, 60, 90]
 
 /* 大周期 → 可选的每段时长 / 默认每段时长 */
@@ -212,6 +227,7 @@ export default {
       stateText: '轻触开始',
       btnText: '开始',
       segments: [],
+      ringRatio: 1,
       currentProgress: 0,
       showMood: false,
       moodStage: 1,
@@ -260,6 +276,42 @@ export default {
         '本轮 ' + this.blockCount + ' 段 · 每段 ' + this.durationMin + ' 分钟'
       return last === this.durationMin ? base : base + '（末段 ' + last + ' 分钟）'
     },
+
+    /* App 端圆环：conic-gradient 直接由数据驱动，不依赖 canvas */
+    ringColors() {
+      const r = Math.max(0, Math.min(1, this.ringRatio))
+      return r > 0.2 ? RING.arc : RING.warn
+    },
+
+    ringStyle() {
+      const r = Math.max(0, Math.min(1, this.ringRatio))
+      const deg = Math.round(r * 3600) / 10
+      const cols = this.ringColors
+      // conic-gradient 的 0deg 本就指向 12 点钟（与 canvas 需减 90° 不同），从 0deg 顺时针扫过
+      const bg =
+        'conic-gradient(from 0deg, ' + cols[0] + ' 0deg, ' + cols[1] + ' ' +
+        deg + 'deg, ' + RING.track + ' ' + deg + 'deg 360deg)'
+      return { background: bg }
+    },
+
+    /* 圆头端点只在圆弧「有起有止」时显示（整圆/空环时 canvas 版也看不到端点） */
+    capsOn() {
+      const r = this.ringRatio
+      return r > 0.001 && r < 0.999
+    },
+
+    capStartStyle() {
+      return { background: this.ringColors[0] }
+    },
+
+    capRotStyle() {
+      const deg = Math.round(Math.max(0, Math.min(1, this.ringRatio)) * 3600) / 10
+      return { transform: 'rotate(' + deg + 'deg)' }
+    },
+
+    capEndStyle() {
+      return { background: this.ringColors[1] }
+    },
   },
 
   onLoad() {
@@ -275,7 +327,12 @@ export default {
   },
 
   onReady() {
+    // #ifdef APP-PLUS
+    this.draw(this.currentRatio())
+    // #endif
+    // #ifndef APP-PLUS
     this.initCanvas()
+    // #endif
   },
 
   onShow() {
@@ -313,24 +370,128 @@ methods: {
       })
     },
 
-    /* ---------- 磬声（开始=一声清越，结束=一声沉远，余音渐隐） ---------- */
+/* ---------- 磬声（开始=一声清越，结束=一声沉远，余音渐隐） ---------- */
+    /**
+     * App 端本地音频路径各家 ROM 表现不一：先试 `_www/...` 宏路径，
+     * 报错再依次换 file:// 绝对路径、原始路径，全部失败才算哑掉。
+     */
     initBells() {
-      if (this.bellStart) return
+      if (this.bellStart && this.bellEnd) return
       try {
-        this.bellStart = uni.createInnerAudioContext()
-        this.bellStart.src = '/static/bell-start.mp3'
-        this.bellStart.obeyMuteSwitch = false
-        this.bellEnd = uni.createInnerAudioContext()
-        this.bellEnd.src = '/static/bell-end.mp3'
-        this.bellEnd.obeyMuteSwitch = false
-      } catch (e) {}
+        this.bellStart = this.createBell('/static/bell-start.mp3')
+        this.bellEnd = this.createBell('/static/bell-end.mp3')
+      } catch (e) {
+        console.warn('[bell] init failed', e && e.message)
+        this.bellStart = null
+        this.bellEnd = null
+      }
+    },
+
+    createBell(path) {
+      const list = staticSources(path)
+      const st = { i: 0, ctx: null, want: false, started: false }
+
+      const build = () => {
+        let ctx = null
+        try {
+          ctx = uni.createInnerAudioContext()
+        } catch (e) {
+          console.warn('[bell] create context failed', e && e.message)
+          return null
+        }
+        try {
+          ctx.obeyMuteSwitch = false
+          ctx.autoplay = false
+          ctx.volume = 1
+        } catch (e) {}
+
+        if (typeof ctx.onPlay === 'function') {
+          ctx.onPlay(() => {
+            st.started = true
+            console.log('[bell] playing', list[st.i])
+          })
+        }
+        if (typeof ctx.onError === 'function') {
+          ctx.onError((e) => {
+            const code = (e && (e.errCode || e.code)) || ''
+            console.warn('[bell] error', code, (e && e.errMsg) || '', list[st.i])
+            // 当前地址播不了：换下一个候选，若用户正在等这声磬，换完直接补播
+            if (!st.want) return
+            if (st.i >= list.length - 1) return
+            st.i += 1
+            st.started = false
+            swap()
+          })
+        }
+        try {
+          ctx.src = list[st.i]
+        } catch (e) {
+          console.warn('[bell] set src failed', list[st.i], e && e.message)
+        }
+        return ctx
+      }
+
+      const swap = () => {
+        const old = st.ctx
+        st.ctx = null
+        if (old) {
+          try {
+            old.destroy()
+          } catch (e) {}
+        }
+        st.ctx = build()
+        if (st.ctx && st.want) {
+          try {
+            st.ctx.play()
+          } catch (e) {}
+        }
+      }
+
+      // plus 还没就绪等异常：隔 300ms 再试，最多 3 次
+      const tryBuild = (left) => {
+        st.ctx = build()
+        if (!st.ctx && left > 0) {
+          setTimeout(() => {
+            if (!st.ctx) tryBuild(left - 1)
+          }, 300)
+        }
+      }
+      tryBuild(3)
+
+      return {
+        play() {
+          st.want = true
+          if (!st.ctx) swap()
+          if (!st.ctx) return
+          // 播过的实例先回到开头；没播过的实例调 seek 在部分机型上会让它彻底哑掉
+          if (st.started) {
+            try {
+              st.ctx.seek(0)
+            } catch (e) {}
+          }
+          try {
+            st.ctx.play()
+          } catch (e) {
+            console.warn('[bell] play failed', e && e.message)
+          }
+        },
+        destroy() {
+          st.want = false
+          if (st.ctx) {
+            try {
+              st.ctx.destroy()
+            } catch (e) {}
+          }
+          st.ctx = null
+        },
+      }
     },
 
     playBell(which) {
+      if (!this.bellStart || !this.bellEnd) this.initBells()
       const bell = which === 'end' ? this.bellEnd : this.bellStart
       if (!bell) return
       try {
-        bell.stop()
         bell.play()
       } catch (e) {}
     },
@@ -358,8 +519,9 @@ methods: {
       // #endif
     },
 
-    /* ---------- 圆环绘制 ---------- */
+/* ---------- 圆环绘制（小程序 canvas 2d） ---------- */
     initCanvas() {
+      if (isApp()) return
       uni.createSelectorQuery()
         .in(this)
         .select('#dial')
@@ -386,6 +548,13 @@ methods: {
     },
 
     draw(ratio) {
+      const r = Math.max(0, Math.min(1, ratio))
+      // App 端圆环由 CSS 直接渲染，这里只同步数值
+      this.ringRatio = r
+      // #ifdef APP-PLUS
+      return
+      // #endif
+      // #ifndef APP-PLUS
       const ctx = this.ctx
       if (!ctx) return
       const { w, h } = this.size
@@ -403,7 +572,6 @@ methods: {
       ctx.strokeStyle = RING.track
       ctx.stroke()
 
-      const r = Math.max(0, Math.min(1, ratio))
       if (r <= 0.001) return
 
       // 剩余时间弧（顶部起点顺时针），末 20% 转暖杏提示收尾
@@ -416,6 +584,7 @@ methods: {
       ctx.lineWidth = lineWidth
       ctx.strokeStyle = grad
       ctx.stroke()
+      // #endif
     },
 
     /* ---------- 计时 ---------- */
@@ -911,8 +1080,41 @@ methods: {
   height: 100%;
 }
 
+/* App 端 CSS 圆环：conic-gradient 渐变 + 径向遮罩掏空中心，粗细比例与 canvas 一致 */
+.dial-ring {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 50%;
+  background: #efe7da;
+  -webkit-mask: radial-gradient(circle closest-side, transparent 0 90.4%, #000 91%);
+  mask: radial-gradient(circle closest-side, transparent 0 90.4%, #000 91%);
+}
+
+/* 圆头端点：外层全尺寸容器绕环心旋转，内层小圆点即 lineCap='round' 的端头 */
+.cap-rot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.dial-cap {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 22rpx;
+  height: 22rpx;
+  margin-left: -11rpx;
+  border-radius: 50%;
+}
+
 .dial-center {
   position: absolute;
+  z-index: 1;
   top: 0;
   right: 0;
   bottom: 0;

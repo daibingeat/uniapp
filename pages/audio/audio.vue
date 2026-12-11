@@ -129,6 +129,7 @@
 
 <script>
 import { AUDIO_LIST, resolveSrc } from '../../common/audio-list.js'
+import { isApp, ensureLocalAudio, playableUrl, toLocalUrl } from '../../common/app-audio.js'
 
 function pad(n) {
   return n < 10 ? '0' + n : String(n)
@@ -193,6 +194,9 @@ export default {
     this._dlTried = false
     this._directBroken = false
     this._downloading = false
+    this._stallTimer = null
+    this._localPath = ''
+    this._pathRetried = false
     // 唱片按窗口尺寸收缩，短屏（含导航栏占位）下也不会撑破页面
     const info = uni.getSystemInfoSync()
     const w = info.windowWidth || 375
@@ -217,6 +221,7 @@ export default {
   onUnload() {
     this._alive = false
     this.stopWatchdog()
+    this.stopStallWatch()
     this._dlToken = (this._dlToken || 0) + 1
     this._downloading = false
     if (this.audio) {
@@ -310,8 +315,16 @@ export default {
     /* ---------- 播放器 ---------- */
     initAudio() {
       const ctx = uni.createInnerAudioContext()
-      // 冥想音频在 iOS 静音开关下也需要出声
-      ctx.obeyMuteSwitch = false
+      // obeyMuteSwitch 在 App 端是只读属性，直接赋值会抛 TypeError 并中断初始化
+      // （正是它导致音频页点播放无反应），必须 try 住；volume 同理做保护
+      try {
+        ctx.obeyMuteSwitch = false
+      } catch (e) {
+        console.log('[audio] obeyMuteSwitch is read-only on this platform')
+      }
+      try {
+        ctx.volume = 1
+      } catch (e) {}
 
       const on = (name, fn) => {
         if (typeof ctx[name] === 'function') ctx[name](fn)
@@ -320,7 +333,12 @@ export default {
       on('onCanplay', () => {
         this._waiting = false
         if (ctx.duration && ctx.duration > 0) this.duration = ctx.duration
-        if (this._wantPlay && !this.playing) ctx.play()
+        // 还没真正开始播（App 端刚设完 src 立刻 play 常被忽略），这里补一次
+        if (this._wantPlay && !this._started) {
+          try {
+            ctx.play()
+          } catch (e) {}
+        }
       })
 
       on('onPlay', () => {
@@ -356,6 +374,7 @@ export default {
         this.stopWatchdog()
         this.current = ctx.currentTime || 0
         if (ctx.duration && ctx.duration > 0) this.duration = ctx.duration
+        if (this.current > 1.2) this.stopStallWatch()
         if (this.stateText === '缓冲中') this.stateText = '播放中'
       })
 
@@ -373,7 +392,29 @@ export default {
       this.playing = false
       this.releaseKeepScreenOn()
       this.stopWatchdog()
+      this.stopStallWatch()
       console.warn('[audio] play error', code, msg, resolveSrc(this.track))
+
+      // App 端：本地文件用 file:// 播不了时，换回不带协议的绝对路径再试一次
+      if (isApp() && this._localPath && !this._pathRetried) {
+        this._pathRetried = true
+        const plain = toLocalUrl(this._localPath)
+        if (plain && /^file:\/\//.test(playableUrl(this._localPath))) {
+          console.log('[audio] retry plain local path', plain)
+          try {
+            this.audio.src = plain
+            this.audio.play()
+            this.playing = true
+            this.stateText = '播放中'
+            this.keepScreenOn()
+            this.startWatchdog()
+            this.startStallWatch()
+            return
+          } catch (e) {
+            console.warn('[audio] retry plain path failed', e)
+          }
+        }
+      }
 
       // 直链播不了时直接转下载，不再做无意义的重建重试
       if (!this._srcEmpty && !this._dlTried) {
@@ -421,6 +462,31 @@ export default {
       this._directBroken = true
       this.stateText = '加载音频 0%'
       const token = (this._dlToken = (this._dlToken || 0) + 1)
+
+      // App 端：下载到 _doc 缓存目录再播，绕开 Android 上直链「假播放」的问题
+      if (isApp()) {
+        ensureLocalAudio(
+          src,
+          this.track.id,
+          (p) => {
+            if (token !== this._dlToken || !this._alive) return
+            if (!this._started) this.stateText = '加载音频 ' + p + '%'
+          },
+          (localPath) => {
+            if (token !== this._dlToken || !this._alive) return
+            this._downloading = false
+            if (localPath) {
+              this.useLocalFile(localPath, autoplay)
+              return
+            }
+            this.playing = false
+            this.releaseKeepScreenOn()
+            this.stateText = '加载失败'
+            uni.showToast({ title: '音频加载失败，请检查网络', icon: 'none' })
+          }
+        )
+        return
+      }
 
       const task = uni.downloadFile({
         url: src,
@@ -472,6 +538,39 @@ export default {
       }
     },
 
+    /** App 端：换成播放器实例再播本地文件（换实例可避开 Android 的 MediaError -99） */
+    useLocalFile(path, autoplay) {
+      const old = this.audio
+      this.audio = null
+      if (old) {
+        try {
+          old.stop()
+        } catch (e) {}
+        try {
+          old.destroy()
+        } catch (e) {}
+      }
+      this.initAudio()
+      this._localPath = path
+      this._srcEmpty = false
+      this._pathRetried = false
+      this.current = 0
+      // 本地绝对路径必须补 file:// ，否则 Android 播放器会当成相对地址而静默失败
+      const localSrc = playableUrl(path)
+      console.log('[audio] play local', localSrc)
+      try {
+        this.audio.src = localSrc
+      } catch (e) {
+        console.warn('[audio] set local src failed', e)
+      }
+      if (autoplay === false) {
+        this.playing = false
+        this.stateText = '轻触播放'
+        return
+      }
+      this.play()
+    },
+
     /** 载入第 i 首；autoplay 为 true 时立即播放 */
     loadTrack(i, autoplay) {
       const t = this.list[i]
@@ -491,8 +590,11 @@ export default {
       this._watchTries = 0
       this._dlTried = false
       this._downloading = false
+      this._localPath = ''
+      this._pathRetried = false
       this._dlToken = (this._dlToken || 0) + 1
       this.stopWatchdog()
+      this.stopStallWatch()
 
       // 只在正在播放时才 stop：App 端对未开始播放的实例调 stop 可能中断后续 src 加载
       if (this.playing) {
@@ -542,6 +644,7 @@ export default {
       this.stateText = '播放中'
       this.keepScreenOn()
       this.startWatchdog()
+      this.startStallWatch()
     },
 
     /* 播放看门狗：3.5 秒内既没开始播也没报错，直接转下载播放 */
@@ -575,9 +678,36 @@ export default {
       }
     },
 
+    /**
+     * 假播放检测（主要针对 Android 原生包）：
+     * 部分 CDN 直链能读到时长、onPlay 也触发了，但进度永远停在 0.x 秒。
+     * 播了 8 秒还不到 1.2 秒，就判定为卡死，转本地缓存播放。
+     */
+    startStallWatch() {
+      this.stopStallWatch()
+      if (this._dlTried || this._localPath) return
+      this._stallTimer = setTimeout(() => {
+        this._stallTimer = null
+        if (!this._alive || !this.playing || this._dlTried) return
+        const t = (this.audio && this.audio.currentTime) || 0
+        if (t < 1.2) {
+          this.stateText = '正在转本地播放'
+          this.tryDownload(true)
+        }
+      }, 8000)
+    },
+
+    stopStallWatch() {
+      if (this._stallTimer) {
+        clearTimeout(this._stallTimer)
+        this._stallTimer = null
+      }
+    },
+
     pause() {
       if (!this.audio) return
       this._wantPlay = false
+      this.stopStallWatch()
       this.audio.pause()
       this.playing = false
       this.stateText = '已暂停'
@@ -621,6 +751,7 @@ export default {
     },
 
     onEnded() {
+      this.stopStallWatch()
       if (this.loop === 'single' && this.audio) {
         this.audio.seek(0)
         this.current = 0
