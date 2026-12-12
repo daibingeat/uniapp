@@ -1,6 +1,26 @@
 {
   "pages": [
     {
+      "path": "pages/now/now",
+      "style": {
+        "navigationBarTitleText": "此刻",
+        "navigationBarBackgroundColor": "#FAF7F1",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#EDE4D4",
+        "backgroundTextStyle": "light"
+      }
+    },
+    {
+      "path": "pages/stats/stats",
+      "style": {
+        "navigationBarTitleText": "记录",
+        "navigationBarBackgroundColor": "#FAF7F1",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#EDE4D4",
+        "backgroundTextStyle": "light"
+      }
+    },
+    {
       "path": "pages/timer/timer",
       "style": {
         "navigationBarTitleText": "正念时钟",
@@ -21,6 +41,38 @@
       }
     }
   ],
+  "tabBar": {
+    "color": "#A08A74",
+    "selectedColor": "#B67853",
+    "backgroundColor": "#FBF6ED",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/now/now",
+        "text": "此刻",
+        "iconPath": "static/tabbar/now.png",
+        "selectedIconPath": "static/tabbar/now-active.png"
+      },
+      {
+        "pagePath": "pages/stats/stats",
+        "text": "记录",
+        "iconPath": "static/tabbar/stats.png",
+        "selectedIconPath": "static/tabbar/stats-active.png"
+      },
+      {
+        "pagePath": "pages/timer/timer",
+        "text": "练习",
+        "iconPath": "static/tabbar/practice.png",
+        "selectedIconPath": "static/tabbar/practice-active.png"
+      },
+      {
+        "pagePath": "pages/audio/audio",
+        "text": "跟练",
+        "iconPath": "static/tabbar/follow.png",
+        "selectedIconPath": "static/tabbar/follow-active.png"
+      }
+    ]
+  },
   "globalStyle": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "正念时钟",

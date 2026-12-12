@@ -1,9 +1,9 @@
 {
     "name" : "正念时钟",
     "appid" : "__UNI__F1AFFC4",
-    "description" : "正念倒计时时钟：默认 10 分钟专注计时",
-    "versionName" : "1.0.1",
-    "versionCode" : "101",
+    "description" : "正念时钟：生活里的每一次回来",
+    "versionName" : "1.1.0",
+    "versionCode" : "110",
     "transformPx" : false,
     "app-plus" : {
         "usingComponents" : true,
@@ -21,7 +21,8 @@
         "distribute" : {
             "android" : {},
             "ios" : {
-                "dSYMs" : false
+                "dSYMs" : false,
+                "UIBackgroundModes" : [ "audio" ]
             },
             "sdkConfigs" : {},
             "icons" : {
@@ -62,6 +63,7 @@
     "mp-weixin" : {
         "appid" : "wx03fc224bac38287d",
         "lazyCodeLoading" : "requiredComponents",
+        "requiredBackgroundModes" : [ "audio" ],
         "setting" : {
             "urlCheck" : false,
             "es6" : true,

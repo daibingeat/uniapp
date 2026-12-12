@@ -1,94 +1,108 @@
-﻿<template>
+<template>
   <view class="page">
     <view class="bg">
       <view class="glow glow-a"></view>
       <view class="glow glow-b"></view>
     </view>
 
-    <!-- ① 标题区 -->
-    <view class="zone zone-header">
-      <view class="brand">冥想音频</view>
-      <view class="sub">
-        <text class="sub-dot">·</text>
-        <text>听一段，把心放下来</text>
-        <text class="sub-dot">·</text>
-      </view>
+    <view class="head">
+      <text class="head-line">听一段，把心放下来</text>
     </view>
 
-    <!-- ② 唱片区（占满剩余空间，居中） -->
-    <view class="zone zone-stage">
-      <view class="disc" :class="{ 'is-playing': playing }" :style="discStyle">
-        <view class="disc-ring"></view>
-        <view class="disc-sheen"></view>
-        <view class="disc-inner">
-          <view class="disc-time">{{ currentText }}</view>
-          <view class="disc-state">{{ stateText }}</view>
+    <view class="main">
+    <!-- 唱片：一张纸，而不是一块色 -->
+      <view class="zone stage">
+        <view class="disc" :class="{ 'is-playing': playing }" :style="discStyle">
+          <view class="disc-ring"></view>
+          <view class="disc-inner">
+            <text class="disc-time">{{ currentText }}</text>
+            <text class="disc-state">{{ stateText }}</text>
+          </view>
         </view>
       </view>
-    </view>
 
-    <!-- ③ 当前曲目 -->
-    <view class="zone zone-info">
-      <view class="track-title">{{ track.title }}</view>
-      <view class="track-sub">{{ track.sub }}</view>
-    </view>
+      <view class="info">
+        <text class="track-title">{{ track.title }}</text>
+        <text class="track-sub">{{ track.sub }}</text>
+      </view>
 
-    <!-- ④ 进度 -->
-    <view class="zone zone-progress">
-      <slider
-        class="slider"
-        :value="sliderValue"
-        :max="sliderMax"
-        :step="1"
-        activeColor="#B67853"
-        backgroundColor="#EDE1CF"
-        block-color="#C1855F"
-        :block-size="18"
-        @changing="onSeekChanging"
-        @change="onSeekChange"
-      />
-      <view class="times">
-        <text>{{ currentText }}</text>
-        <text>{{ totalText }}</text>
+      <!-- 进度 -->
+      <view class="progress">
+        <slider
+          class="slider"
+          :value="sliderValue"
+          :max="sliderMax"
+          :step="1"
+          activeColor="#b67853"
+          backgroundColor="#ede1cf"
+          block-color="#c1855f"
+          :block-size="18"
+          @changing="onSeekChanging"
+          @change="onSeekChange"
+        />
+        <view class="times">
+          <text>{{ currentText }}</text>
+          <text>{{ totalText }}</text>
+        </view>
       </view>
-    </view>
 
-    <!-- ⑤ 播放控制 -->
-    <view class="zone zone-controls">
-      <view class="ctrl small" @click="prev">
-        <view class="ico-prev">
-          <view class="bar-v"></view>
-          <view class="tri-l"></view>
+      <!-- 控制：一枚主圆 + 两个不抢眼的切换 -->
+      <view class="controls">
+        <view class="ctrl ghost" @click="prev">
+          <view class="ico-prev">
+            <view class="bar-v"></view>
+            <view class="tri-l"></view>
+          </view>
+        </view>
+        <view class="ctrl main" hover-class="main-hover" @click="toggle">
+          <view v-if="playing" class="ico-pause">
+            <view class="bar-v"></view>
+            <view class="bar-v"></view>
+          </view>
+          <view v-else class="ico-play">
+            <view class="tri-r"></view>
+          </view>
+        </view>
+        <view class="ctrl ghost" @click="next">
+          <view class="ico-next">
+            <view class="tri-r"></view>
+            <view class="bar-v"></view>
+          </view>
         </view>
       </view>
-      <view class="ctrl main" @click="toggle">
-        <view v-if="playing" class="ico-pause">
-          <view class="bar-v"></view>
-          <view class="bar-v"></view>
-        </view>
-        <view v-else class="ico-play">
-          <view class="tri-r"></view>
-        </view>
-      </view>
-      <view class="ctrl small" @click="next">
-        <view class="ico-next">
-          <view class="tri-r"></view>
-          <view class="bar-v"></view>
-        </view>
-      </view>
-    </view>
 
-    <!-- ⑥ 循环模式 + 列表入口 -->
-    <view class="zone zone-bar">
-      <view class="bar-btn" @click="toggleLoop">{{ loopText }}</view>
-      <view class="bar-btn" @click="openList">
-        <view class="ico-list">
-          <view class="line"></view>
-          <view class="line"></view>
-          <view class="line"></view>
+      <!-- 播完后的安定度自评：非阻塞，不影响下一首继续播放 -->
+      <view v-if="rateOpen" class="rate">
+        <view class="rate-head">
+          <text class="rate-label">刚听完《{{ rateTrack }}》，此刻几分？</text>
+          <text class="rate-close" @click="closeRate">关闭</text>
         </view>
-        <text>列表 {{ list.length }}</text>
+        <view class="rate-row">
+          <slider
+            class="rate-slider"
+            :value="rateValue"
+            :min="0"
+            :max="10"
+            :step="1"
+            activeColor="#b67853"
+            backgroundColor="#ede1cf"
+            block-color="#c1855f"
+            :block-size="20"
+            @changing="onRateSlider"
+            @change="onRateSlider"
+          />
+          <text class="rate-score">{{ rateValue }}</text>
+          <text class="rate-ok" @click="submitRate">记下</text>
+        </view>
+        <text class="rate-tip">0 焦躁难安 · 5 平常 · 10 通透安住</text>
       </view>
+
+      </view>
+
+    <view class="links">
+      <text class="link" @click="toggleLoop">{{ loopText }}</text>
+      <text class="link-dot">·</text>
+      <text class="link" @click="openList">列表 {{ list.length }}</text>
     </view>
 
     <!-- 播放列表抽屉 -->
@@ -115,12 +129,12 @@
               <text v-else>{{ i + 1 }}</text>
             </view>
             <view class="item-text">
-              <view class="item-title">{{ item.title }}</view>
-              <view class="item-sub">{{ item.sub }}</view>
+              <text class="item-title">{{ item.title }}</text>
+              <text class="item-sub">{{ item.sub }}</text>
             </view>
             <text class="item-dur">{{ fmt(item.duration) }}</text>
           </view>
-          <view class="tip">播放期间保持屏幕常亮 · 音量建议 30%</view>
+          <text class="tip">播放期间保持屏幕常亮 · 音量建议 30%</text>
         </scroll-view>
       </view>
     </view>
@@ -130,6 +144,8 @@
 <script>
 import { AUDIO_LIST, resolveSrc } from '../../common/audio-list.js'
 import { isApp, ensureLocalAudio, playableUrl, toLocalUrl } from '../../common/app-audio.js'
+import { createPlayer } from '../../common/audio-player.js'
+import { addPractice, patchLogMood, setLive, clearLive } from '../../common/practice-log.js'
 
 function pad(n) {
   return n < 10 ? '0' + n : String(n)
@@ -156,6 +172,10 @@ export default {
       stateText: '轻触播放',
       showList: false,
       discSize: 200,
+      /* 播完后的安定度自评（0–10，非阻塞） */
+      rateOpen: false,
+      rateValue: 5,
+      rateTrack: '',
     }
   },
 
@@ -180,8 +200,9 @@ export default {
       return this.loop === 'single' ? '单曲循环' : '顺序循环'
     },
     discStyle() {
-      const s = Math.round(this.discSize)
-      return { width: s + 'px', height: s + 'px' }
+      // 自评条出现时页面多出一块高度，唱片同步收缩，短屏不挤爆
+      const s = Math.round(this.discSize * (this.rateOpen ? 0.8 : 1))
+      return 'width:' + s + 'px;height:' + s + 'px'
     },
   },
 
@@ -197,17 +218,12 @@ export default {
     this._stallTimer = null
     this._localPath = ''
     this._pathRetried = false
+    this._sessStart = 0 // 本次连续播放会话的开始时间戳（跟练时长记录用）
     // 唱片按窗口尺寸收缩，短屏（含导航栏占位）下也不会撑破页面
     const info = uni.getSystemInfoSync()
     const w = info.windowWidth || 375
     const h = info.windowHeight || 667
-    this.discSize = Math.round(Math.min(w * 0.62, h * 0.44, 236))
-    // #ifdef MP-WEIXIN
-    // iOS 静音开关下也要出声；同时避免被其它音频打断后无声
-    if (typeof wx !== 'undefined' && wx.setInnerAudioOption) {
-      wx.setInnerAudioOption({ obeyMuteSwitch: false, mixWithOther: false })
-    }
-    // #endif
+    this.discSize = Math.round(Math.min(w * 0.66, h * 0.42, 250))
     this.initAudio()
     this.loadTrack(0, false)
     // 云端清单优先：云函数可用时用它的列表，否则用本文件内置清单
@@ -220,6 +236,7 @@ export default {
 
   onUnload() {
     this._alive = false
+    this.settleSession()
     this.stopWatchdog()
     this.stopStallWatch()
     this._dlToken = (this._dlToken || 0) + 1
@@ -314,79 +331,106 @@ export default {
 
     /* ---------- 播放器 ---------- */
     initAudio() {
-      const ctx = uni.createInnerAudioContext()
-      // obeyMuteSwitch 在 App 端是只读属性，直接赋值会抛 TypeError 并中断初始化
-      // （正是它导致音频页点播放无反应），必须 try 住；volume 同理做保护
-      try {
-        ctx.obeyMuteSwitch = false
-      } catch (e) {
-        console.log('[audio] obeyMuteSwitch is read-only on this platform')
-      }
-      try {
-        ctx.volume = 1
-      } catch (e) {}
-
-      const on = (name, fn) => {
-        if (typeof ctx[name] === 'function') ctx[name](fn)
+      // 换实例前先收尾：小程序端后台音频是全局单例，destroy 只解绑 + 停止
+      const old = this.audio
+      this.audio = null
+      if (old) {
+        try {
+          old.stop()
+        } catch (e) {}
+        try {
+          old.destroy()
+        } catch (e) {}
       }
 
-      on('onCanplay', () => {
+      const player = createPlayer()
+      this.audio = player
+      // 后台音频大文件首包更慢，看门狗放宽，避免误判为「播不了」而白下载整首
+      this._waitMs = player.background ? 15000 : 8000
+
+      player.on('canplay', () => {
         this._waiting = false
-        if (ctx.duration && ctx.duration > 0) this.duration = ctx.duration
+        if (player.duration > 0) this.duration = player.duration
         // 还没真正开始播（App 端刚设完 src 立刻 play 常被忽略），这里补一次
-        if (this._wantPlay && !this._started) {
-          try {
-            ctx.play()
-          } catch (e) {}
-        }
+        if (this._wantPlay && !this._started) player.play()
       })
 
-      on('onPlay', () => {
+      player.on('play', () => {
         this._started = true
         this._waiting = false
         this.stopWatchdog()
         this.playing = true
+        if (!this._sessStart) this._sessStart = Date.now()
+        // 进行中会话：统计页据此在 24 小时圆环上实时显示跟练
+        if (this._sessStart) setLive({ type: 'audio', start: this._sessStart, base: 0, running: true })
         this.stateText = '播放中'
         this.keepScreenOn()
       })
 
-      on('onPause', () => {
+      player.on('pause', () => {
+        this.settleSession()
         this.playing = false
         this.stateText = '已暂停'
         this.releaseKeepScreenOn()
       })
 
       // stop 只由本页调用（切歌 / 退出），不在这里改播放状态，避免切歌时状态错乱
-      on('onStop', () => {
+      player.on('stop', () => {
         if (this.playing) this.keepScreenOn()
         else this.releaseKeepScreenOn()
       })
 
-      on('onWaiting', () => {
+      player.on('waiting', () => {
         // 在缓冲说明播放器已经开始拉流，不能当“没反应”处理
         this._waiting = true
         this.stateText = '缓冲中'
       })
 
-      on('onTimeUpdate', () => {
+      player.on('timeupdate', () => {
         this._started = true
         this._waiting = false
         this.stopWatchdog()
-        this.current = ctx.currentTime || 0
-        if (ctx.duration && ctx.duration > 0) this.duration = ctx.duration
+        this.current = player.currentTime || 0
+        if (player.duration > 0) this.duration = player.duration
         if (this.current > 1.2) this.stopStallWatch()
         if (this.stateText === '缓冲中') this.stateText = '播放中'
       })
 
-      on('onEnded', () => this.onEnded())
+      player.on('ended', () => this.onEnded())
 
-      on('onError', (e) => this.onAudioError(e))
+      player.on('error', (e) => this.onAudioError(e))
 
-      this.audio = ctx
+      // 锁屏 / 通知栏的上一首、下一首（仅小程序后台音频支持）
+      player.on('prev', () => this.prev())
+      player.on('next', () => this.next())
+    },
+
+    /** 把当前曲目信息交给播放器（小程序锁屏/通知栏要显示标题） */
+    loadMeta() {
+      const t = this.track || {}
+      if (!this.audio || !this.audio.setMeta) return
+      this.audio.setMeta({
+        title: t.title || '正念音频',
+        epname: t.sub || '',
+        singer: '正念时钟',
+        coverImgUrl: '',
+      })
+    },
+
+    /** 结算本次连续播放会话：写入跟练记录（暂停/切歌/退出时调用，暂停期不计） */
+    settleSession() {
+      if (!this._sessStart) return null
+      const start = this._sessStart
+      const dur = Date.now() - start
+      this._sessStart = 0
+      const rids = addPractice('audio', start, dur)
+      clearLive('audio')
+      return rids && rids.length ? { rids, dur } : null
     },
 
     /** 播放器报错：首次失败自动重建播放器重试一次，仍失败则把错误码显示出来 */
     onAudioError(e) {
+      this.settleSession()
       const code = (e && (e.errCode || e.code)) || ''
       const msg = (e && (e.errMsg || e.message)) || ''
       this.playing = false
@@ -454,6 +498,7 @@ export default {
     },
 
     tryDownload(autoplay) {
+      this.settleSession() // 直链转下载：旧会话（含假播放）先结算，下载等待不计入时长
       const src = resolveSrc(this.track)
       if (!src || this._dlTried) return
       this._dlTried = true
@@ -497,13 +542,8 @@ export default {
             this.stateText = '加载失败'
             return
           }
-          if (this.audio) {
-            try {
-              this.audio.destroy()
-            } catch (e) {}
-          }
-          this.audio = null
           this.initAudio()
+          this.loadMeta()
           this.audio.src = this.prepareLocalPath(res.tempFilePath, src)
           if (autoplay === false) {
             this.stateText = '轻触播放'
@@ -540,17 +580,9 @@ export default {
 
     /** App 端：换成播放器实例再播本地文件（换实例可避开 Android 的 MediaError -99） */
     useLocalFile(path, autoplay) {
-      const old = this.audio
-      this.audio = null
-      if (old) {
-        try {
-          old.stop()
-        } catch (e) {}
-        try {
-          old.destroy()
-        } catch (e) {}
-      }
+      this.settleSession()
       this.initAudio()
+      this.loadMeta()
       this._localPath = path
       this._srcEmpty = false
       this._pathRetried = false
@@ -573,11 +605,13 @@ export default {
 
     /** 载入第 i 首；autoplay 为 true 时立即播放 */
     loadTrack(i, autoplay) {
+      this.settleSession() // 切歌先结算上一首的播放时长
       const t = this.list[i]
       if (!t || !this.audio) return
 
       const src = resolveSrc(t)
       this.index = i
+      this.loadMeta()
       this.current = 0
       this.dragValue = 0
       this.dragging = false
@@ -668,7 +702,7 @@ export default {
           this.stateText = '未能播放'
           this.releaseKeepScreenOn()
         }
-      }, 8000)
+      }, this._waitMs || 8000)
     },
 
     stopWatchdog() {
@@ -694,7 +728,7 @@ export default {
           this.stateText = '正在转本地播放'
           this.tryDownload(true)
         }
-      }, 8000)
+      }, this._waitMs || 8000)
     },
 
     stopStallWatch() {
@@ -711,6 +745,7 @@ export default {
       this.audio.pause()
       this.playing = false
       this.stateText = '已暂停'
+      this.settleSession()
       this.releaseKeepScreenOn()
     },
 
@@ -751,7 +786,12 @@ export default {
     },
 
     onEnded() {
+      const done = this.settleSession()
       this.stopStallWatch()
+      // 自然播完才邀请自评：单曲循环不打断，短的碎片会话（<1 分钟）也不问
+      if (done && done.dur >= 60000 && this.loop !== 'single') {
+        this.openRate(done.rids, this.track.title)
+      }
       if (this.loop === 'single' && this.audio) {
         this.audio.seek(0)
         this.current = 0
@@ -761,6 +801,31 @@ export default {
       const wasPlaying = this.playing
       const i = (this.index + 1) % this.list.length
       this.loadTrack(i, wasPlaying)
+    },
+
+    /* ---------- 播后自评 ---------- */
+    openRate(rids, title) {
+      this._rateRids = rids || []
+      this.rateTrack = title || ''
+      this.rateOpen = true
+    },
+
+    onRateSlider(e) {
+      const v = Math.round(Number(e && e.detail ? e.detail.value : this.rateValue))
+      if (Number.isFinite(v)) this.rateValue = Math.max(0, Math.min(10, v))
+    },
+
+    submitRate() {
+      const score = Math.max(0, Math.min(10, Math.round(Number(this.rateValue) || 0)))
+      patchLogMood(this._rateRids, score)
+      this._rateRids = []
+      this.rateOpen = false
+      uni.showToast({ title: '已记下 ' + score + ' 分', icon: 'none' })
+    },
+
+    closeRate() {
+      this._rateRids = []
+      this.rateOpen = false
     },
 
     toggleLoop() {
@@ -784,6 +849,10 @@ export default {
 
     /* ---------- 常亮控制 ---------- */
     keepScreenOn() {
+      // 小程序端已改用后台音频：锁屏也能继续播，不再强制亮屏（省电，也才锁得住屏）
+      // #ifdef MP-WEIXIN
+      return
+      // #endif
       if (this._keepOn) return
       this._keepOn = true
       // #ifdef MP-WEIXIN || APP-PLUS
@@ -813,7 +882,7 @@ export default {
 </script>
 
 <style>
-/* ===== 整体：与计时页同一套宣纸→陶土渐变 ===== */
+/* ===== 与「此刻」同一套纸感 ===== */
 .page {
   position: relative;
   height: 100vh;
@@ -825,10 +894,10 @@ export default {
   background: linear-gradient(
     180deg,
     #faf7f1 0%,
-    #f9f4ea 30%,
-    #f2ece0 56%,
-    #ede4d4 78%,
-    #e6dbC6 100%
+    #f9f4ea 34%,
+    #f2ece0 62%,
+    #ece2d2 84%,
+    #e6dbc6 100%
   );
 }
 
@@ -837,7 +906,7 @@ export default {
   top: 0;
   left: 0;
   right: 0;
-  height: 62vh;
+  height: 58vh;
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
@@ -846,71 +915,60 @@ export default {
 .glow {
   position: absolute;
   border-radius: 50%;
-  filter: blur(52rpx);
-  opacity: 0.45;
+  filter: blur(54rpx);
+  opacity: 0.42;
 }
 
 .glow-a {
-  width: 480rpx;
-  height: 480rpx;
-  top: -220rpx;
-  left: -160rpx;
-  background: radial-gradient(circle, #f7efe0 0%, rgba(247, 239, 224, 0) 70%);
+  width: 460rpx;
+  height: 460rpx;
+  left: -120rpx;
+  top: -120rpx;
+  background: #f3e6cf;
 }
 
 .glow-b {
-  width: 540rpx;
-  height: 540rpx;
-  top: -170rpx;
-  right: -220rpx;
-  background: radial-gradient(circle, #ecd9c3 0%, rgba(236, 217, 195, 0) 70%);
+  width: 420rpx;
+  height: 420rpx;
+  right: -140rpx;
+  top: 120rpx;
+  background: #e8d2bb;
 }
 
 .zone {
   position: relative;
   z-index: 1;
-  width: 100%;
-  box-sizing: border-box;
-  flex: 0 0 auto;
 }
 
-/* ① 标题 */
-.zone-header {
-  padding: 26rpx 44rpx 8rpx;
+.head {
+  position: relative;
+  z-index: 1;
+  padding: 34rpx 44rpx 0;
   text-align: center;
 }
 
-.brand {
-  font-size: 36rpx;
-  font-weight: 600;
-  color: #4a3527;
-  letter-spacing: 10rpx;
-}
-
-.sub {
-  margin-top: 12rpx;
-  font-size: 22rpx;
-  color: #a08a74;
+.head-line {
+  font-size: 24rpx;
+  color: #9a7f68;
   letter-spacing: 3rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
-.sub-dot {
-  margin: 0 14rpx;
-  color: #b67853;
-  font-weight: 700;
-}
-
-/* ② 唱片区：吸收剩余高度并居中 */
-.zone-stage {
+/* 唱片区：与曲名、进度、控制一起作为一组居中 */
+.main {
+  position: relative;
+  z-index: 1;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.stage {
+  flex: 0 0 auto;
+  display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14rpx 0 10rpx;
 }
 
 .disc {
@@ -921,29 +979,28 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 34% 28%, #dcb190 0%, #c1855f 42%, #a2603a 100%);
-  box-shadow: 0 24rpx 52rpx rgba(162, 96, 58, 0.26), 0 0 0 2rpx rgba(255, 247, 236, 0.4) inset;
-  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #fdf8ee 0%, #f6ecdc 60%, #ecdcc7 100%);
+  box-shadow: 0 20rpx 52rpx rgba(166, 112, 74, 0.16), 0 0 0 2rpx rgba(255, 255, 255, 0.7) inset;
   transition: box-shadow 0.4s ease;
 }
 
 .disc.is-playing {
-  box-shadow: 0 24rpx 60rpx rgba(162, 96, 58, 0.34), 0 0 0 2rpx rgba(255, 247, 236, 0.55) inset;
+  box-shadow: 0 24rpx 60rpx rgba(166, 112, 74, 0.2), 0 0 0 2rpx rgba(255, 255, 255, 0.8) inset;
 }
 
-/* 细微纹路环：播放时缓慢反向旋转，给出「在走」的暗示 */
+/* 一圈细虚线：播放时慢慢转，只给一点「在走」的暗示 */
 .disc-ring {
   position: absolute;
-  top: 42rpx;
-  left: 42rpx;
-  right: 42rpx;
-  bottom: 42rpx;
+  top: 34rpx;
+  right: 34rpx;
+  bottom: 34rpx;
+  left: 34rpx;
   border-radius: 50%;
-  border: 2rpx dashed rgba(255, 248, 238, 0.26);
+  border: 2rpx dashed rgba(182, 120, 83, 0.22);
 }
 
 .disc.is-playing .disc-ring {
-  animation: ring-spin 26s linear infinite;
+  animation: ring-spin 28s linear infinite;
 }
 
 @keyframes ring-spin {
@@ -955,47 +1012,20 @@ export default {
   }
 }
 
-/* 高光：播放时缓慢旋转 */
-.disc-sheen {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 50%;
-  background: linear-gradient(115deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 46%);
-}
-
-.disc.is-playing .disc-sheen {
-  animation: sheen-spin 18s linear infinite;
-}
-
-@keyframes sheen-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .disc-inner {
   position: relative;
-  z-index: 1;
-  width: 65%;
-  height: 65%;
+  width: 62%;
+  height: 62%;
   border-radius: 50%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: rgba(253, 248, 238, 0.94);
-  box-shadow: 0 6rpx 18rpx rgba(122, 70, 40, 0.18) inset;
 }
 
 .disc-time {
   font-family: 'DIN Alternate', 'SF Pro Display', Menlo, monospace;
-  font-size: 50rpx;
+  font-size: 52rpx;
   font-weight: 300;
   line-height: 1.1;
   color: #4a3527;
@@ -1004,21 +1034,24 @@ export default {
 
 .disc-state {
   margin-top: 10rpx;
-  font-size: 20rpx;
-  color: #8a7563;
+  font-size: 19rpx;
+  color: #9a7f68;
   letter-spacing: 3rpx;
 }
 
-/* ③ 当前曲目 */
-.zone-info {
-  padding: 4rpx 44rpx 2rpx;
+/* 曲目 */
+.info {
+  position: relative;
+  z-index: 1;
+  margin-top: 26rpx;
+  padding: 0 44rpx;
   text-align: center;
 }
 
 .track-title {
-  font-size: 30rpx;
-  font-weight: 500;
-  color: #4a3527;
+  display: block;
+  font-size: 31rpx;
+  color: #5c4a3a;
   letter-spacing: 1rpx;
   white-space: nowrap;
   overflow: hidden;
@@ -1026,18 +1059,98 @@ export default {
 }
 
 .track-sub {
+  display: block;
   margin-top: 8rpx;
-  font-size: 21rpx;
-  color: #a08a74;
+  font-size: 19rpx;
+  color: #8a7058;
   letter-spacing: 2rpx;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* ④ 进度 */
-.zone-progress {
-  padding: 10rpx 36rpx 0;
+/* 播后自评：一条浅纸，不挡内容 */
+.rate {
+  position: relative;
+  z-index: 1;
+  margin: 36rpx 34rpx 0;
+  padding: 16rpx 22rpx 12rpx;
+  border-radius: 24rpx;
+  background: rgba(255, 250, 240, 0.62);
+  border: 2rpx solid rgba(255, 252, 244, 0.9);
+}
+
+.rate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rate-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 20rpx;
+  color: #7c6553;
+  letter-spacing: 1rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rate-close {
+  flex: 0 0 auto;
+  margin-left: 16rpx;
+  font-size: 19rpx;
+  color: #a58d76;
+}
+
+.rate-row {
+  display: flex;
+  align-items: center;
+  margin-top: 4rpx;
+}
+
+.rate-score {
+  flex: 0 0 auto;
+  min-width: 44rpx;
+  margin-left: 4rpx;
+  text-align: center;
+  font-family: 'DIN Alternate', Menlo, monospace;
+  font-size: 34rpx;
+  color: #8c4f2c;
+}
+
+.rate-slider {
+  flex: 1;
+  margin: 0 10rpx;
+}
+
+.rate-ok {
+  flex: 0 0 auto;
+  margin-left: 12rpx;
+  padding: 9rpx 22rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  color: #fdf8ee;
+  letter-spacing: 1rpx;
+  background: linear-gradient(135deg, #c1855f, #a9643d);
+}
+
+.rate-tip {
+  display: block;
+  margin-top: 4rpx;
+  text-align: center;
+  font-size: 18rpx;
+  color: #8a7058;
+  letter-spacing: 1rpx;
+}
+
+/* 进度 */
+.progress {
+  position: relative;
+  z-index: 1;
+  margin-top: 22rpx;
+  padding: 0 40rpx;
 }
 
 .slider {
@@ -1049,17 +1162,19 @@ export default {
   align-items: center;
   justify-content: space-between;
   padding: 0 12rpx;
-  font-size: 20rpx;
-  color: #8a7563;
+  font-size: 18rpx;
+  color: #9a7f68;
   font-family: 'DIN Alternate', Menlo, monospace;
 }
 
-/* ⑤ 控制 */
-.zone-controls {
+/* 控制 */
+.controls {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16rpx 0 6rpx;
+  padding: 26rpx 0 10rpx;
 }
 
 .ctrl {
@@ -1069,25 +1184,22 @@ export default {
   border-radius: 50%;
 }
 
-.ctrl.small {
-  width: 80rpx;
-  height: 80rpx;
-  margin: 0 44rpx;
-  color: #a2603a;
-  background: rgba(255, 250, 240, 0.8);
-  box-shadow: 0 8rpx 20rpx rgba(182, 120, 83, 0.1), 0 0 0 2rpx rgba(255, 252, 244, 0.9) inset;
+.ctrl.ghost {
+  width: 96rpx;
+  height: 96rpx;
+  margin: 0 34rpx;
+  color: #7c6553;
 }
 
 .ctrl.main {
-  width: 120rpx;
-  height: 120rpx;
-  background: linear-gradient(135deg, #c1855f, #a2603a);
-  box-shadow: 0 16rpx 34rpx rgba(162, 96, 58, 0.32);
+  width: 118rpx;
+  height: 118rpx;
+  background: linear-gradient(135deg, #c1855f, #a9643d);
+  box-shadow: 0 12rpx 28rpx rgba(168, 100, 61, 0.24);
 }
 
-.ctrl.small:active,
-.ctrl.main:active {
-  opacity: 0.86;
+.main-hover {
+  opacity: 0.9;
 }
 
 /* 图标全部用 CSS 画，保证各端一致 */
@@ -1120,14 +1232,14 @@ export default {
 }
 
 .ico-prev .bar-v {
-  height: 26rpx;
+  height: 32rpx;
   margin-right: 6rpx;
 }
 
 .ico-prev .tri-l {
-  border-top-width: 13rpx;
-  border-bottom-width: 13rpx;
-  border-right-width: 18rpx;
+  border-top-width: 12rpx;
+  border-bottom-width: 12rpx;
+  border-right-width: 19rpx;
 }
 
 .ico-next {
@@ -1136,84 +1248,66 @@ export default {
 }
 
 .ico-next .bar-v {
-  height: 26rpx;
+  height: 32rpx;
   margin-left: 6rpx;
 }
 
 .ico-next .tri-r {
-  border-top-width: 13rpx;
-  border-bottom-width: 13rpx;
-  border-left-width: 18rpx;
+  border-top-width: 12rpx;
+  border-bottom-width: 12rpx;
+  border-left-width: 19rpx;
 }
 
 .ico-play {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fdf9f2;
+  color: #fdf8ee;
   padding-left: 8rpx;
 }
 
 .ico-play .tri-r {
   border-top-width: 22rpx;
   border-bottom-width: 22rpx;
-  border-left-width: 32rpx;
+  border-left-width: 30rpx;
 }
 
 .ico-pause {
   display: flex;
   align-items: center;
-  color: #fdf9f2;
+  color: #fdf8ee;
 }
 
 .ico-pause .bar-v {
   width: 9rpx;
-  height: 40rpx;
+  height: 38rpx;
   margin: 0 5rpx;
 }
 
-/* ⑥ 循环模式 + 列表入口 */
-.zone-bar {
+/* 循环 + 列表：两行小字 */
+.links {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 8rpx 40rpx calc(34rpx + constant(safe-area-inset-bottom));
-  padding-bottom: calc(34rpx + env(safe-area-inset-bottom));
+  padding: 10rpx 40rpx calc(30rpx + env(safe-area-inset-bottom));
 }
 
-.bar-btn {
-  display: flex;
-  align-items: center;
-  margin: 0 10rpx;
-  padding: 10rpx 26rpx;
-  border-radius: 999rpx;
-  font-size: 21rpx;
-  color: #7a6552;
+.link {
+  padding: 6rpx 10rpx;
+  font-size: 20rpx;
+  color: #8a7058;
   letter-spacing: 2rpx;
-  background: rgba(255, 250, 240, 0.72);
-  box-shadow: 0 4rpx 14rpx rgba(182, 120, 83, 0.06), 0 0 0 2rpx rgba(255, 252, 244, 0.9) inset;
 }
 
-.bar-btn:active {
-  opacity: 0.82;
+.link-dot {
+  font-size: 18rpx;
+  color: #c9b7a2;
 }
 
-.ico-list {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  height: 20rpx;
-  margin-right: 10rpx;
-}
-
-.ico-list .line {
-  width: 22rpx;
-  height: 3rpx;
-  border-radius: 2rpx;
-  background: #a2603a;
-}
-
-/* 播放列表抽屉 */
+/* 列表抽屉 */
 .mask {
   position: fixed;
   top: 0;
@@ -1230,8 +1324,7 @@ export default {
 .sheet {
   width: 100%;
   max-height: 68vh;
-  padding: 30rpx 36rpx calc(28rpx + constant(safe-area-inset-bottom));
-  padding-bottom: calc(28rpx + env(safe-area-inset-bottom));
+  padding: 34rpx 40rpx calc(28rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
   border-radius: 40rpx 40rpx 0 0;
   background: #fdf8ee;
@@ -1255,21 +1348,20 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 6rpx 16rpx;
+  padding: 0 4rpx 18rpx;
 }
 
 .sheet-title {
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #4a3527;
+  font-size: 29rpx;
+  color: #6a5344;
   letter-spacing: 2rpx;
 }
 
 .sheet-close {
-  font-size: 24rpx;
-  color: #a08a74;
+  font-size: 22rpx;
+  color: #a58d76;
   letter-spacing: 1rpx;
-  padding: 12rpx 6rpx 12rpx 24rpx;
+  padding: 10rpx 4rpx 10rpx 24rpx;
 }
 
 .sheet-list {
@@ -1281,39 +1373,29 @@ export default {
 .item {
   display: flex;
   align-items: center;
-  margin-bottom: 12rpx;
-  padding: 16rpx 20rpx;
-  border-radius: 24rpx;
-  background: rgba(255, 250, 240, 0.72);
-  box-shadow: 0 0 0 2rpx rgba(236, 222, 202, 0.9) inset;
-}
-
-.item.is-current {
-  background: rgba(253, 240, 224, 0.95);
-  box-shadow: 0 8rpx 20rpx rgba(182, 120, 83, 0.12), 0 0 0 2rpx rgba(182, 120, 83, 0.3) inset;
+  padding: 20rpx 4rpx;
+  border-bottom: 2rpx solid rgba(182, 120, 83, 0.1);
 }
 
 .item:active {
-  opacity: 0.86;
+  opacity: 0.8;
 }
 
 .item-no {
   flex: none;
-  width: 54rpx;
-  height: 54rpx;
-  margin-right: 18rpx;
-  border-radius: 50%;
+  width: 48rpx;
+  height: 48rpx;
+  margin-right: 16rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 21rpx;
-  color: #8a7563;
-  background: rgba(214, 186, 156, 0.34);
+  font-family: 'DIN Alternate', Menlo, monospace;
+  font-size: 19rpx;
+  color: #b3a08c;
 }
 
 .item.is-current .item-no {
-  color: #fdf9f2;
-  background: linear-gradient(135deg, #c1855f, #a2603a);
+  color: #8c4f2c;
 }
 
 .item-text {
@@ -1323,17 +1405,23 @@ export default {
 }
 
 .item-title {
-  font-size: 26rpx;
-  color: #4a3527;
+  display: block;
+  font-size: 25rpx;
+  color: #6a5344;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.item.is-current .item-title {
+  color: #8c4f2c;
+}
+
 .item-sub {
+  display: block;
   margin-top: 4rpx;
-  font-size: 20rpx;
-  color: #a08a74;
+  font-size: 18rpx;
+  color: #a58d76;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1342,8 +1430,8 @@ export default {
 .item-dur {
   flex: none;
   margin-left: 14rpx;
-  font-size: 20rpx;
-  color: #8a7563;
+  font-size: 18rpx;
+  color: #b3a08c;
   font-family: 'DIN Alternate', Menlo, monospace;
 }
 
@@ -1351,14 +1439,14 @@ export default {
 .wave {
   display: flex;
   align-items: flex-end;
-  height: 24rpx;
+  height: 22rpx;
 }
 
 .w {
   width: 5rpx;
   margin-right: 3rpx;
   border-radius: 3rpx;
-  background: #fdf9f2;
+  background: #b67853;
   animation: wave 1s ease-in-out infinite;
 }
 
@@ -1373,19 +1461,20 @@ export default {
 @keyframes wave {
   0%,
   100% {
-    height: 9rpx;
+    height: 8rpx;
   }
   50% {
-    height: 22rpx;
+    height: 20rpx;
   }
 }
 
 .tip {
+  display: block;
   margin-top: 18rpx;
   padding-bottom: 8rpx;
   text-align: center;
-  font-size: 20rpx;
-  color: #97816d;
+  font-size: 18rpx;
+  color: #b3a08c;
   letter-spacing: 1rpx;
 }
 </style>

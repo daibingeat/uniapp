@@ -1,80 +1,38 @@
 <template>
   <view class="page">
-    <!-- 顶部柔和装饰弧光（仅作背景，不参与布局） -->
     <view class="bg">
       <view class="glow glow-a"></view>
       <view class="glow glow-b"></view>
     </view>
 
-<!-- ① 标题区 -->
-    <view class="zone zone-header">
-      <view class="header-row">
-        <view class="header-side"></view>
-        <view class="header-main">
-          <view class="sub">
-            <text class="sub-leaf">·</text>
-            <text>改变从心开始</text>
-            <text class="sub-leaf">·</text>
-          </view>
-        </view>
-        <view class="header-side header-right">
-          <view class="audio-entry" @click="goAudio">
-            <view class="eq">
-              <view class="eq-bar eq-1"></view>
-              <view class="eq-bar eq-2"></view>
-              <view class="eq-bar eq-3"></view>
-            </view>
-          </view>
-        </view>
-      </view>
+    <!-- 抬头：只一句话，和「此刻」同一语气 -->
+    <view class="head">
+      <text class="head-line">坐下来，把心放回身体</text>
     </view>
 
-    <!-- ② 大周期柱状图 -->
-    <view class="zone zone-cycle">
-      <view class="cycle-card">
-        <view class="cycle-head">
-          <text class="cycle-title">完整周期 · {{ cycleMin }} 分钟</text>
-          <text class="cycle-meta">已完成 {{ doneMinutes }} / {{ cycleMin }}</text>
-        </view>
-        <view class="bars">
+    <!-- 周期：一条细线，不再占一整块 -->
+    <view class="cycle">
+      <view class="segs">
+        <view v-for="(seg, i) in segs" :key="i" class="seg" :class="'is-' + seg.status">
           <view
-            v-for="(seg, i) in segs"
-            :key="i"
-            class="bar"
-            :class="[seg.status, seg.status === 'done' ? 'bar-' + seg.mood : '']"
-            :style="{ flexGrow: seg.min }"
-          >
-            <view
-              v-if="seg.status !== 'done'"
-              class="bar-fill"
-              :class="seg.status === 'current' ? 'fill-running' : ''"
-              :style="{ width: (seg.status === 'current' ? currentProgress : 0) + '%' }"
-            ></view>
-            <view v-if="seg.status === 'done'" class="bar-face">
-              <view class="face small" :class="'mood-' + seg.mood">
-                <view class="brow brow-l"></view>
-                <view class="brow brow-r"></view>
-                <view class="eye eye-l"></view>
-                <view class="eye eye-r"></view>
-                <view class="mouth"></view>
-              </view>
-            </view>
-          </view>
+            v-if="seg.status === 'current'"
+            class="seg-progress"
+            :style="'width:' + currentProgress + '%'"
+          ></view>
         </view>
-        <view class="cycle-foot">
-          <text class="foot-item">{{ footText }}</text>
-          <text v-if="segments.length > 0" class="foot-stat">高兴 {{ stat.happy }} · 平静 {{ stat.calm }} · 焦躁 {{ stat.anxious }}</text>
-        </view>
+      </view>
+      <view class="cycle-foot">
+        <text class="cycle-text">{{ footText }}</text>
+        <text v-if="segments.length" class="cycle-stat">{{ statFoot }}</text>
       </view>
     </view>
 
-    <!-- ③ 计时圆环（占据中段剩余空间） -->
-    <view class="zone zone-timer">
+    <!-- 主圆：纸感圆盘 + 一圈陶土，整页唯一重心 -->
+    <view class="stage">
       <view class="dial-wrap">
-        <!-- App 端不支持 canvas 2d 节点能力（只有微信/抖音小程序支持），改用 CSS 圆环，保证一定显示 -->
+        <view class="dial-paper"></view>
         <!-- #ifdef APP-PLUS -->
         <view class="dial-ring" :style="ringStyle"></view>
-        <!-- 圆头端点：对齐小程序 canvas 版 lineCap='round' 的视觉 -->
         <view v-if="capsOn" class="cap-rot">
           <view class="dial-cap" :style="capStartStyle"></view>
         </view>
@@ -86,70 +44,96 @@
         <canvas type="2d" id="dial" canvas-id="dial" class="dial-canvas"></canvas>
         <!-- #endif -->
         <view class="dial-center" @click="onTapDial">
-          <view class="time" :class="{ 'is-running': running }">{{ timeText }}</view>
-          <view class="state">{{ stateText }}</view>
+          <text class="time" :class="{ 'is-running': running }">{{ timeText }}</text>
+          <text class="state">{{ stateText }}</text>
         </view>
       </view>
     </view>
 
-    <!-- ④ 大周期 / 每段时长 选择 -->
-    <view class="zone zone-picker">
+    <!-- 选择：只有字，没有色块 -->
+    <view class="pick">
       <view class="pick-row">
         <text class="pick-label">大周期</text>
-        <view class="pick-chips">
-          <view
+        <view class="opts">
+          <text
             v-for="c in cycles"
             :key="c"
-            class="chip"
-            :class="{ 'is-active': c === cycleMin }"
+            class="opt"
+            :class="{ 'is-on': c === cycleMin }"
             @click="onPickCycle(c)"
-          >{{ c }} 分钟</view>
+          >{{ c }} 分钟</text>
         </view>
       </view>
       <view class="pick-row">
         <text class="pick-label">每段</text>
-        <view class="pick-chips">
-          <view
+        <view class="opts">
+          <text
             v-for="item in presets"
             :key="item.min"
-            class="chip"
-            :class="{ 'is-active': item.min === durationMin }"
+            class="opt"
+            :class="{ 'is-on': item.min === durationMin }"
             @click="onPickPreset(item.min)"
-          >{{ item.label }}</view>
+          >{{ item.label }}</text>
         </view>
       </view>
-      <view class="hint">放松肩膀 · 缓慢呼吸 · 只关注当下</view>
     </view>
 
-    <!-- ⑤ 底部操作栏 -->
-    <view class="zone zone-actions">
-      <button class="btn ghost" @click="onReset">重开周期</button>
-      <button class="btn primary" @click="onToggle">{{ btnText }}</button>
+    <!-- 操作：一个主胶囊 + 一行小字 -->
+    <view class="actions">
+      <view class="start" hover-class="start-hover" @click="onToggle">
+        <text class="start-text">{{ btnText }}</text>
+      </view>
+      <text class="reset" @click="onReset">重开本轮</text>
     </view>
 
-    <!-- 每段结束的心情选择 -->
-    <view v-if="showMood" class="mask">
-      <view class="sheet">
-        <view class="sheet-title">这一段，感觉如何？</view>
-        <view class="sheet-sub">第 {{ moodStage }} / {{ blockCount }} 段 · {{ moodStageMin }} 分钟已完成</view>
-        <view class="mood-row">
-          <view
-            v-for="m in moods"
-            :key="m.key"
-            class="mood-item"
-            @click="chooseMood(m.key)"
-          >
-            <view class="face large" :class="'mood-' + m.key">
-              <view class="brow brow-l"></view>
-              <view class="brow brow-r"></view>
-              <view class="eye eye-l"></view>
-              <view class="eye eye-r"></view>
-              <view class="mouth"></view>
-            </view>
-            <text class="mood-label">{{ m.label }}</text>
+    <!-- 自评面板：进坐前一次（可跳过）+ 每段结束一次 -->
+    <view v-if="rateOpen" class="mask">
+      <view class="sheet rate-sheet">
+        <text class="sheet-title">{{ rateTitle }}</text>
+        <text class="sheet-sub">{{ rateSub }}</text>
+
+        <view class="rate-top">
+          <view class="face large" :class="'mood-' + rateBand">
+            <view class="brow brow-l"></view>
+            <view class="brow brow-r"></view>
+            <view class="eye eye-l"></view>
+            <view class="eye eye-r"></view>
+            <view class="mouth"></view>
+          </view>
+          <view class="rate-num-wrap">
+            <text class="rate-num">{{ rateValue }}</text>
+            <text class="rate-max">/ 10</text>
           </view>
         </view>
-        <view class="sheet-hint">选择后轻触开始，进入下一段</view>
+
+        <text class="rate-desc">{{ rateDesc }}</text>
+
+        <slider
+          class="rate-slider"
+          :value="rateValue"
+          :min="0"
+          :max="10"
+          :step="1"
+          activeColor="#b67853"
+          backgroundColor="#ede1cf"
+          block-color="#c1855f"
+          :block-size="24"
+          @changing="onRateSlider"
+          @change="onRateSlider"
+        />
+
+        <view class="rate-anchors">
+          <text>0 焦躁难安</text>
+          <text>5 平常</text>
+          <text>10 通透安住</text>
+        </view>
+
+        <view class="rate-actions">
+          <text class="rate-skip" @click="skipRate">跳过</text>
+          <view class="rate-ok" hover-class="ok-hover" @click="confirmRate">记下</view>
+        </view>
+
+        <text class="sheet-hint">{{ rateHint }}</text>
       </view>
     </view>
   </view>
@@ -157,6 +141,7 @@
 
 <script>
 import { isApp, staticSources } from '../../common/app-audio.js'
+import { addPractice, patchLogMood, setLive, clearLive } from '../../common/practice-log.js'
 
 const CYCLES = [30, 60, 90]
 
@@ -175,17 +160,32 @@ const DEFAULT_MIN_BY_CYCLE = {
 
 const DEFAULT_CYCLE = 60
 
-const MOODS = [
-  { key: 'happy', label: '高兴' },
-  { key: 'calm', label: '平静' },
-  { key: 'anxious', label: '焦躁' },
-]
+/* 0–10 安定度：分三档映射到既有三张脸，低分＝焦躁，中段＝平静，高分＝安住 */
+function moodBand(score) {
+  if (score === null || score === undefined || score === '') return 'none'
+  const v = Number(score)
+  if (!Number.isFinite(v)) return 'none'
+  if (v <= 3) return 'anxious'
+  if (v <= 6) return 'calm'
+  return 'happy'
+}
+
+/** 分数 → 一句描述，帮用户稳定锚点 */
+function moodDesc(score) {
+  const v = Number(score)
+  if (!Number.isFinite(v)) return ''
+  if (v <= 2) return '心很乱，念头停不下来'
+  if (v <= 4) return '有些散，但能觉察到'
+  if (v <= 6) return '平常，起落都在'
+  if (v <= 8) return '比较安定，身体松下来了'
+  return '通透安住，几乎不起波澜'
+}
 
 /* 圆环配色：轨道 / 正常弧 / 收尾（末 20%）弧 */
 const RING = {
-  track: '#EFE7DA',
-  arc: ['#D3A37E', '#B67853'],
-  warn: ['#E8C9A8', '#C77F4E'],
+  track: '#dcc7ae',
+  arc: ['#d3a37e', '#b67853'],
+  warn: ['#c98a5e', '#a9643d'],
 }
 
 function presetsFor(cycleMin) {
@@ -218,7 +218,6 @@ export default {
     const initMin = DEFAULT_MIN_BY_CYCLE[DEFAULT_CYCLE]
     return {
       cycles: CYCLES,
-      moods: MOODS,
       cycleMin: DEFAULT_CYCLE,
       durationMin: initMin,
       remaining: initMin * 60,
@@ -229,9 +228,11 @@ export default {
       segments: [],
       ringRatio: 1,
       currentProgress: 0,
-      showMood: false,
-      moodStage: 1,
-      moodStageMin: initMin,
+      /* 自评面板：'' 关闭 / 'pre' 进坐前 / 'post' 段后 */
+      rateOpen: false,
+      rateMode: '',
+      rateValue: 5,
+      preMood: null,
     }
   },
 
@@ -252,9 +253,12 @@ export default {
     segs() {
       const done = this.segments.length
       return this.plan.map((min, i) => {
-        if (i < done) return { status: 'done', mood: this.segments[i].mood, min }
-        if (i === done) return { status: 'current', mood: '', min }
-        return { status: 'idle', mood: '', min }
+        if (i < done) {
+          const score = this.segments[i].mood
+          return { status: 'done', mood: score, moodClass: moodBand(score), min }
+        }
+        if (i === done) return { status: 'current', mood: null, moodClass: 'none', min }
+        return { status: 'idle', mood: null, moodClass: 'none', min }
       })
     },
 
@@ -262,12 +266,61 @@ export default {
       return this.segments.reduce((sum, item) => sum + item.min, 0)
     },
 
+    /** 本轮自评汇总：均分、相对进坐的提升、三档段数 */
     stat() {
-      const stat = { happy: 0, calm: 0, anxious: 0 }
-      this.segments.forEach((item) => {
-        stat[item.mood] = (stat[item.mood] || 0) + 1
-      })
-      return stat
+      const scores = this.segments
+        .map((s) => s.mood)
+        .filter((v) => typeof v === 'number')
+      const sum = scores.reduce((a, b) => a + b, 0)
+      const avg = scores.length ? sum / scores.length : null
+      const delta =
+        avg !== null && typeof this.preMood === 'number' ? avg - this.preMood : null
+      return {
+        scored: scores.length,
+        avg,
+        delta,
+        avgText: avg === null ? '—' : avg.toFixed(1),
+        deltaText:
+          delta === null ? '' : (delta > 0 ? '+' : '') + delta.toFixed(1),
+        high: scores.filter((v) => v >= 7).length,
+        mid: scores.filter((v) => v >= 4 && v <= 6).length,
+        low: scores.filter((v) => v <= 3).length,
+      }
+    },
+
+    statFoot() {
+      const st = this.stat
+      if (!st.scored) return '未自评'
+      let txt = '安定度 均 ' + st.avgText
+      if (st.deltaText) txt += ' · 较进坐前 ' + st.deltaText
+      return txt
+    },
+
+    /* ---------- 自评面板 ---------- */
+    rateBand() {
+      return moodBand(this.rateValue)
+    },
+
+    rateDesc() {
+      return moodDesc(this.rateValue)
+    },
+
+    rateTitle() {
+      return this.rateMode === 'pre' ? '进坐前，此刻几分？' : '这一段，安定几分？'
+    },
+
+    rateSub() {
+      if (this.rateMode === 'pre') {
+        return '本轮 ' + this.blockCount + ' 段 · 共 ' + this.cycleMin + ' 分钟'
+      }
+      const idx = Math.min(this.segments.length + 1, this.blockCount)
+      const min = this.plan[this.segments.length] || this.durationMin
+      return '第 ' + idx + ' / ' + this.blockCount + ' 段 · ' + min + ' 分钟已完成'
+    },
+
+    rateHint() {
+      if (this.rateMode === 'pre') return '可跳过；跳过则本轮不计算前后提升'
+      return '记下后轻触开始，进入下一段'
     },
 
     footText() {
@@ -291,7 +344,7 @@ export default {
       const bg =
         'conic-gradient(from 0deg, ' + cols[0] + ' 0deg, ' + cols[1] + ' ' +
         deg + 'deg, ' + RING.track + ' ' + deg + 'deg 360deg)'
-      return { background: bg }
+      return 'background:' + bg
     },
 
     /* 圆头端点只在圆弧「有起有止」时显示（整圆/空环时 canvas 版也看不到端点） */
@@ -301,16 +354,16 @@ export default {
     },
 
     capStartStyle() {
-      return { background: this.ringColors[0] }
+      return 'background:' + this.ringColors[0]
     },
 
     capRotStyle() {
       const deg = Math.round(Math.max(0, Math.min(1, this.ringRatio)) * 3600) / 10
-      return { transform: 'rotate(' + deg + 'deg)' }
+      return 'transform:rotate(' + deg + 'deg)'
     },
 
     capEndStyle() {
-      return { background: this.ringColors[1] }
+      return 'background:' + this.ringColors[1]
     },
   },
 
@@ -322,6 +375,9 @@ export default {
     this.bellStart = null
     this.bellEnd = null
     this._keepOn = false
+    this._segFirstStart = 0 // 本段第一次点开始的时间戳（练习记录用）
+    this._segRids = [] // 本段记录 rid（段后自评回填用）
+    this._preDone = false // 本轮是否已问过进坐前自评
     this.initBells()
     this.enterBlock()
   },
@@ -360,17 +416,7 @@ export default {
   },
 
 methods: {
-    /* ---------- 进入音频页 ---------- */
-    goAudio() {
-      uni.navigateTo({
-        url: '/pages/audio/audio',
-        fail: () => {
-          uni.showToast({ title: '音频页打开失败', icon: 'none' })
-        }
-      })
-    },
-
-/* ---------- 磬声（开始=一声清越，结束=一声沉远，余音渐隐） ---------- */
+    /* ---------- 磬声（开始=一声清越，结束=一声沉远，余音渐隐） ---------- */
     /**
      * App 端本地音频路径各家 ROM 表现不一：先试 `_www/...` 宏路径，
      * 报错再依次换 file:// 绝对路径、原始路径，全部失败才算哑掉。
@@ -559,7 +605,7 @@ methods: {
       if (!ctx) return
       const { w, h } = this.size
       if (!w || !h) return
-      const lineWidth = Math.max(8, Math.min(w, h) * 0.048)
+      const lineWidth = Math.max(7, Math.min(w, h) * 0.036)
       const radius = Math.min(w, h) / 2 - lineWidth / 2 - 4
 
       ctx.clearRect(0, 0, w, h)
@@ -624,15 +670,23 @@ methods: {
     },
 
     onToggle() {
-      if (this.showMood) return
+      if (this.rateOpen) return
       this.running ? this.pause() : this.start()
     },
 
     start() {
-      if (this.showMood) return
+      if (this.rateOpen) return
       const remaining = this.remaining > 0 ? this.remaining : this.duration
+      // 整轮第一段开跑前先做一次进坐前自评（可跳过），用于算本轮提升
+      if (!this._preDone && this.segments.length === 0 && remaining >= this.duration) {
+        this.openRate('pre')
+        return
+      }
       // 新段起跑才敲磬；暂停续跑不重复响
-      if (remaining >= this.duration) this.playBell('start')
+      if (remaining >= this.duration) {
+        this.playBell('start')
+        this._segFirstStart = Date.now()
+      }
       this.endAt = Date.now() + remaining * 1000
       this.running = true
       this.remaining = remaining
@@ -642,6 +696,15 @@ methods: {
       this.setKeepScreen(true)
       this.startTimer()
       this.draw(remaining / this.duration)
+      // 进行中会话：统计页据此在 24 小时圆环上实时显示本段
+      const baseMs = Math.max(0, this.duration * 1000 - remaining * 1000)
+      setLive({
+        type: 'timer',
+        start: this._segFirstStart || Date.now() - baseMs,
+        base: baseMs,
+        running: true,
+        expectEnd: this.endAt,
+      })
     },
 
     pause() {
@@ -656,6 +719,15 @@ methods: {
       this.setKeepScreen(false)
       this.draw(left / this.duration)
       this.currentProgress = Math.round((1 - left / this.duration) * 100)
+      // 暂停后保留已走的时长，统计页仍能看到本段进度（静止不再增长）
+      const baseMs = Math.max(0, this.duration * 1000 - left * 1000)
+      setLive({
+        type: 'timer',
+        start: this._segFirstStart || Date.now() - baseMs,
+        base: baseMs,
+        running: false,
+        expectEnd: 0,
+      })
     },
 
     /* ---------- 段与周期 ---------- */
@@ -685,15 +757,68 @@ methods: {
       uni.vibrateLong({})
       this.playBell('end')
       this.setKeepScreen(false)
-      this.moodStage = this.segments.length + 1
-      this.moodStageMin = this.plan[this.segments.length] || this.durationMin
-      this.showMood = true
+      // 练习记录：每段走满才计入统计（暂停期不计；跨零点由记录模块自动拆分）
+      const segMs = this.duration * 1000
+      const segStart = this._segFirstStart || Date.now() - segMs
+      this._segRids = addPractice('timer', segStart, segMs, { pre: this.preMood })
+      this._segFirstStart = 0
+      clearLive('timer')
+      this.openRate('post')
     },
 
-    chooseMood(key) {
+    /* ---------- 自评 ---------- */
+    openRate(mode) {
+      this.rateMode = mode
+      // 段后默认停在同一分数：进坐前打过就沿用，减少一次拖动
+      if (mode === 'post' && typeof this.preMood === 'number') {
+        this.rateValue = this.preMood
+      } else if (mode === 'pre' && typeof this.preMood === 'number') {
+        this.rateValue = this.preMood
+      }
+      this.rateOpen = true
+    },
+
+    onRateSlider(e) {
+      const v = Math.round(Number(e && e.detail ? e.detail.value : this.rateValue))
+      if (Number.isFinite(v)) this.rateValue = Math.max(0, Math.min(10, v))
+    },
+
+    confirmRate() {
+      const score = Math.max(0, Math.min(10, Math.round(Number(this.rateValue) || 0)))
+      if (this.rateMode === 'pre') {
+        this.preMood = score
+        this._preDone = true
+        this.rateOpen = false
+        this.start()
+        return
+      }
+      this.rateOpen = false
+      patchLogMood(this._segRids, score)
+      this._segRids = []
+      this.finishSegment(score)
+    },
+
+    skipRate() {
+      if (this.rateMode === 'pre') {
+        this.preMood = null
+        this._preDone = true
+        this.rateOpen = false
+        this.start()
+        return
+      }
+      this.rateOpen = false
+      this._segRids = []
+      this.finishSegment(null)
+    },
+
+    /** 收下本段结果（null＝跳过自评），推进到下一段或结束整轮 */
+    finishSegment(score) {
       const idx = this.segments.length
-      this.segments.push({ min: this.plan[idx] || this.durationMin, mood: key, at: Date.now() })
-      this.showMood = false
+      this.segments.push({
+        min: this.plan[idx] || this.durationMin,
+        mood: score,
+        at: Date.now(),
+      })
       this.currentProgress = 0
       if (this.segments.length >= this.blockCount) {
         this.cycleComplete()
@@ -704,14 +829,17 @@ methods: {
 
     cycleComplete() {
       uni.vibrateLong({})
+      const st = this.stat
+      const moodLine = st.scored
+        ? '\n安定度 均 ' + st.avgText + (st.deltaText ? '（较进坐前 ' + st.deltaText + '）' : '')
+        : ''
       uni.showModal({
         title: '完整周期完成',
         content:
-          '共 ' + this.blockCount + ' 段、' + this.cycleMin + ' 分钟\n高兴 ' +
-          this.stat.happy + ' · 平静 ' + this.stat.calm + ' · 焦躁 ' + this.stat.anxious,
+          '共 ' + this.blockCount + ' 段、' + this.cycleMin + ' 分钟' + moodLine,
         showCancel: false,
         confirmText: '再练一轮',
-        confirmColor: '#B67853',
+        confirmColor: '#b67853',
         success: () => this.doReset(),
       })
     },
@@ -719,7 +847,7 @@ methods: {
     /* ---------- 操作 ---------- */
     /** 切换周期/段长前的一致性校验：未在计时且本轮未动过 */
     canReplan() {
-      if (this.running || this.showMood) {
+      if (this.running || this.rateOpen) {
         uni.showToast({ title: '请先暂停计时', icon: 'none' })
         return false
       }
@@ -737,9 +865,9 @@ methods: {
       }
       uni.showModal({
         title: '重开本轮？',
-        content: '已完成的 ' + this.segments.length + ' 段心情记录会被清空',
+        content: '已完成的 ' + this.segments.length + ' 段自评会被清空',
         confirmText: '重开',
-        confirmColor: '#B67853',
+        confirmColor: '#b67853',
         success: (res) => {
           if (res.confirm) this.doReset()
         },
@@ -750,9 +878,14 @@ methods: {
       this.stopTimer()
       this.endAt = 0
       this.segments = []
-      this.showMood = false
-      this.moodStage = 1
+      this.rateOpen = false
+      this.rateMode = ''
+      this.preMood = null
+      this._preDone = false
+      this._segRids = []
       this.running = false
+      this._segFirstStart = 0 // 重开=放弃未走完的段，按约定不计入统计
+      clearLive('timer')
       this.enterBlock()
     },
 
@@ -783,7 +916,7 @@ methods: {
 </script>
 
 <style>
-/* ===== 整体：宣纸 → 陶土 的纵向渐变（配色源自图标：陶土 #B67853 / 米白 #F9F1E4 / 深陶 #AC6B46） ===== */
+/* ===== 与「此刻」同一套纸感：宣纸 → 陶土 ===== */
 .page {
   position: relative;
   height: 100vh;
@@ -795,20 +928,19 @@ methods: {
   background: linear-gradient(
     180deg,
     #faf7f1 0%,
-    #f9f4ea 30%,
-    #f2ece0 56%,
-    #ede4d4 78%,
-    #e6dbC6 100%
+    #f9f4ea 34%,
+    #f2ece0 62%,
+    #ece2d2 84%,
+    #e6dbc6 100%
   );
 }
 
-/* 柔光层：米白暖光 + 陶土暖光，均压低不抢内容 */
 .bg {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 62vh;
+  height: 58vh;
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
@@ -817,304 +949,171 @@ methods: {
 .glow {
   position: absolute;
   border-radius: 50%;
-  filter: blur(52rpx);
-  opacity: 0.45;
+  filter: blur(54rpx);
+  opacity: 0.42;
 }
 
 .glow-a {
-  width: 480rpx;
-  height: 480rpx;
-  top: -220rpx;
-  left: -160rpx;
-  background: radial-gradient(circle, #f7efe0 0%, rgba(247, 239, 224, 0) 70%);
+  width: 460rpx;
+  height: 460rpx;
+  left: -120rpx;
+  top: -120rpx;
+  background: #f3e6cf;
 }
 
 .glow-b {
-  width: 540rpx;
-  height: 540rpx;
-  top: -170rpx;
-  right: -220rpx;
-  background: radial-gradient(circle, #ecd9c3 0%, rgba(236, 217, 195, 0) 70%);
+  width: 420rpx;
+  height: 420rpx;
+  right: -140rpx;
+  top: 120rpx;
+  background: #e8d2bb;
 }
 
-.zone {
+/* 抬头 */
+.head {
   position: relative;
   z-index: 1;
-  width: 100%;
-  box-sizing: border-box;
-  flex: 0 0 auto;
-}
-
-/* ① 标题区：宣纸本色 */
-.zone-header {
-  padding: 26rpx 34rpx 22rpx;
-}
-
-.header-row {
-  display: flex;
-  align-items: center;
-}
-
-.header-side {
-  flex: none;
-  width: 96rpx;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-}
-
-.header-right {
-  justify-content: flex-end;
-}
-
-.header-main {
-  flex: 1;
-  min-width: 0;
+  padding: 34rpx 44rpx 0;
   text-align: center;
 }
 
-/* 音频入口：圆形毛玻璃按钮 + 三根音量柱 */
-.audio-entry {
-  width: 76rpx;
-  height: 76rpx;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 250, 240, 0.78);
-  box-shadow: 0 6rpx 16rpx rgba(182, 120, 83, 0.1), 0 0 0 2rpx rgba(255, 252, 244, 0.9) inset;
-}
-
-.audio-entry:active {
-  opacity: 0.8;
-}
-
-.eq {
-  display: flex;
-  align-items: flex-end;
-  height: 30rpx;
-}
-
-.eq-bar {
-  width: 7rpx;
-  margin: 0 3rpx;
-  border-radius: 4rpx;
-  background: linear-gradient(180deg, #c1855f, #a2603a);
-}
-
-.eq-1 {
-  height: 14rpx;
-}
-
-.eq-2 {
-  height: 30rpx;
-}
-
-.eq-3 {
-  height: 20rpx;
-}
-
-/* 主标语：即页面主标题 */
-.sub {
-  font-size: 42rpx;
-  font-weight: 600;
-  color: #4a3527;
+.head-line {
+  font-size: 30rpx;
+  color: #6a5344;
   letter-spacing: 3rpx;
-  line-height: 1.3;
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
-.sub-leaf {
-  margin: 0 12rpx;
-  font-size: 34rpx;
-  color: #b67853;
-  font-weight: 700;
-}
-
-/* ② 周期区：自上而下淡入陶土，作为卡片衬底 */
-.zone-cycle {
-  padding: 24rpx 44rpx 10rpx;
-  background: linear-gradient(
-    180deg,
-    rgba(236, 218, 195, 0) 0%,
-    rgba(228, 208, 178, 0.5) 100%
-  );
-}
-
-.cycle-card {
-  width: 100%;
-  padding: 22rpx 26rpx;
-  box-sizing: border-box;
-  border-radius: 32rpx;
-  border: 2rpx solid rgba(255, 252, 244, 0.85);
-  background: rgba(255, 250, 240, 0.62);
-  backdrop-filter: blur(10rpx);
-  box-shadow: 0 14rpx 34rpx rgba(182, 120, 83, 0.1), 0 2rpx 0 rgba(255, 255, 255, 0.75) inset;
-}
-
-.cycle-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.cycle-title {
-  font-size: 24rpx;
-  color: #8a7563;
-  letter-spacing: 2rpx;
-}
-
-.cycle-meta {
-  font-size: 24rpx;
-  font-weight: 600;
-  color: #a2603a;
-}
-
-.bars {
-  display: flex;
-  align-items: stretch;
-  margin-top: 18rpx;
-}
-
-.bar {
+/* 周期：一条细线 */
+.cycle {
   position: relative;
-  flex: 1 1 0;
-  height: 52rpx;
-  margin-right: 8rpx;
-  border-radius: 26rpx;
-  background: #efe7da;
-  overflow: hidden;
-  min-width: 34rpx;
+  z-index: 1;
+  padding: 44rpx 64rpx 0;
 }
 
-.bar:last-child {
+.segs {
+  display: flex;
+}
+
+.seg {
+  position: relative;
+  flex: 1;
+  height: 10rpx;
+  margin-right: 10rpx;
+  border-radius: 5rpx;
+  background: #dcc7ae;
+  overflow: hidden;
+}
+
+.seg:last-child {
   margin-right: 0;
 }
 
-.bar.current {
-  background: #ebe1d0;
+.seg.is-done {
+  background: linear-gradient(90deg, #d3a37e, #b67853);
 }
 
-.bar.bar-happy {
-  background: #ecdfc9;
+.seg.is-current {
+  background: #e8d5bf;
 }
 
-.bar.bar-calm {
-  background: #e8e2d3;
-}
-
-.bar.bar-anxious {
-  background: #f2e0cd;
-}
-
-.bar-fill {
+.seg-progress {
   position: absolute;
   top: 0;
   left: 0;
   bottom: 0;
-  border-radius: 26rpx;
-}
-
-.bar-fill.fill-running {
-  background: linear-gradient(135deg, #d3a37e, #b67853);
-}
-
-.bar-face {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  border-radius: 5rpx;
+  background: linear-gradient(90deg, #d3a37e, #b67853);
 }
 
 .cycle-foot {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  margin-top: 14rpx;
+  margin-top: 16rpx;
 }
 
-.foot-item {
-  font-size: 22rpx;
-  color: #8a7563;
+.cycle-text,
+.cycle-stat {
+  font-size: 18rpx;
+  color: #8a7058;
+  letter-spacing: 1rpx;
 }
 
-.foot-stat {
-  font-size: 20rpx;
-  color: #97816d;
-}
-
-/* ③ 计时区：陶土雾团，边缘向本色渐隐 */
-.zone-timer {
+/* 主圆 */
+.stage {
+  position: relative;
+  z-index: 1;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10rpx 0;
-  background: radial-gradient(
-    120% 76% at 50% 46%,
-    rgba(228, 202, 172, 0.55) 0%,
-    rgba(236, 217, 195, 0.3) 46%,
-    rgba(242, 236, 224, 0) 76%
-  );
+  padding: 8rpx 0;
 }
 
 .dial-wrap {
   position: relative;
-  width: 460rpx;
-  height: 460rpx;
+  width: 480rpx;
+  height: 480rpx;
   max-width: 92%;
   max-height: 100%;
 }
 
+.dial-paper {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, #fdf8ee 0%, #f6ecdc 60%, #ecdcc7 100%);
+  box-shadow: 0 20rpx 52rpx rgba(166, 112, 74, 0.16), 0 0 0 2rpx rgba(255, 255, 255, 0.7) inset;
+}
+
 .dial-canvas {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
 }
 
-/* App 端 CSS 圆环：conic-gradient 渐变 + 径向遮罩掏空中心，粗细比例与 canvas 一致 */
+/* App 端 CSS 圆环：conic-gradient + 径向遮罩，粗细与 canvas 一致 */
 .dial-ring {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
+  z-index: 1;
   border-radius: 50%;
-  background: #efe7da;
-  -webkit-mask: radial-gradient(circle closest-side, transparent 0 90.4%, #000 91%);
-  mask: radial-gradient(circle closest-side, transparent 0 90.4%, #000 91%);
+  background: #efe2d2;
+  -webkit-mask: radial-gradient(circle closest-side, transparent 0 93.2%, #000 93.8%);
+  mask: radial-gradient(circle closest-side, transparent 0 93.2%, #000 93.8%);
 }
 
-/* 圆头端点：外层全尺寸容器绕环心旋转，内层小圆点即 lineCap='round' 的端头 */
 .cap-rot {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
+  z-index: 2;
 }
 
 .dial-cap {
   position: absolute;
   left: 50%;
   top: 0;
-  width: 22rpx;
-  height: 22rpx;
-  margin-left: -11rpx;
+  width: 16rpx;
+  height: 16rpx;
+  margin-left: -8rpx;
   border-radius: 50%;
 }
 
 .dial-center {
   position: absolute;
-  z-index: 1;
+  z-index: 3;
   top: 0;
   right: 0;
   bottom: 0;
@@ -1127,7 +1126,7 @@ methods: {
 
 .time {
   font-family: 'DIN Alternate', 'SF Pro Display', Menlo, monospace;
-  font-size: 100rpx;
+  font-size: 104rpx;
   font-weight: 300;
   line-height: 1.1;
   color: #4a3527;
@@ -1149,115 +1148,236 @@ methods: {
 }
 
 .state {
-  margin-top: 14rpx;
-  font-size: 24rpx;
-  color: #8a7563;
+  margin-top: 10rpx;
+  font-size: 21rpx;
+  color: #8a7058;
   letter-spacing: 3rpx;
 }
 
-/* ④ 选择区：米白→陶土的横向色带，上下以渐变衔接 */
-.zone-picker {
-  padding: 18rpx 44rpx 10rpx;
-  background: linear-gradient(
-    180deg,
-    rgba(236, 218, 195, 0) 0%,
-    rgba(234, 214, 189, 0.5) 20%,
-    rgba(233, 212, 184, 0.72) 100%
-  );
+/* 选择：只有字 */
+.pick {
+  position: relative;
+  z-index: 1;
+  padding: 34rpx 64rpx 0;
 }
 
 .pick-row {
   display: flex;
   align-items: center;
-  margin-top: 10rpx;
+  margin-top: 16rpx;
 }
 
 .pick-label {
-  width: 92rpx;
-  font-size: 22rpx;
-  color: #7a6552;
-  letter-spacing: 1rpx;
-}
-
-.pick-chips {
-  flex: 1;
-  display: flex;
-}
-
-.chip {
-  flex: 1;
-  margin-left: 10rpx;
-  padding: 13rpx 0;
-  text-align: center;
-  border-radius: 24rpx;
-  font-size: 24rpx;
-  color: #7a6552;
-  background: rgba(255, 250, 240, 0.72);
-  box-shadow: 0 4rpx 14rpx rgba(182, 120, 83, 0.06);
-}
-
-.chip.is-active {
-  color: #fdf9f2;
-  font-weight: 500;
-  background: linear-gradient(135deg, #c1855f, #ac6b46);
-  box-shadow: 0 8rpx 20rpx rgba(172, 107, 70, 0.26);
-}
-
-.hint {
-  margin: 16rpx 0 4rpx;
-  font-size: 22rpx;
-  color: #7d6a58;
+  flex: none;
+  width: 84rpx;
+  font-size: 20rpx;
+  color: #8a7058;
   letter-spacing: 2rpx;
-  text-align: center;
 }
 
-/* ⑤ 操作区：底部沉淀的陶土色，向按钮条加深 */
-.zone-actions {
+.opts {
+  flex: 1;
   display: flex;
-  align-items: center;
-  padding: 20rpx 44rpx calc(24rpx + constant(safe-area-inset-bottom));
-  padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
-  background: linear-gradient(
-    180deg,
-    rgba(236, 218, 195, 0) 0%,
-    rgba(226, 202, 172, 0.78) 24%,
-    rgba(213, 185, 152, 0.95) 100%
-  );
 }
 
-.btn {
-  box-sizing: border-box;
+.opt {
+  margin-right: 8rpx;
+  padding: 6rpx 14rpx;
+  font-size: 22rpx;
+  color: #846a52;
+  letter-spacing: 1rpx;
+  border-bottom: 2rpx solid transparent;
+}
+
+.opt.is-on {
+  color: #8c4f2c;
+  border-bottom-color: #b67853;
+}
+
+/* 操作 */
+.actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40rpx 64rpx calc(40rpx + env(safe-area-inset-bottom));
+}
+
+.start {
+  width: 420rpx;
   height: 92rpx;
   line-height: 92rpx;
-  padding: 0;
-  border: none;
+  text-align: center;
   border-radius: 46rpx;
+  background: linear-gradient(135deg, #c1855f, #a9643d);
+  box-shadow: 0 12rpx 26rpx rgba(168, 100, 61, 0.24);
+}
+
+.start-text {
   font-size: 30rpx;
+  color: #fdf8ee;
+  letter-spacing: 8rpx;
+  padding-left: 8rpx;
+}
+
+.start-hover {
+  opacity: 0.9;
+}
+
+.reset {
+  margin-top: 24rpx;
+  font-size: 20rpx;
+  color: #8a7058;
   letter-spacing: 2rpx;
 }
 
-.btn.ghost {
+/* ===== 自评面板 ===== */
+.mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(58, 42, 30, 0.36);
+  backdrop-filter: blur(6px);
+}
+
+.sheet {
+  width: 100%;
+  padding: 40rpx 40rpx 48rpx;
+  box-sizing: border-box;
+  border-radius: 40rpx 40rpx 0 0;
+  background: #fdf8ee;
+  animation: sheet-up 0.24s ease-out;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(40rpx);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.sheet-title {
+  display: block;
+  text-align: center;
+  font-size: 31rpx;
+  color: #6a5344;
+  letter-spacing: 2rpx;
+}
+
+.sheet-sub {
+  display: block;
+  margin-top: 12rpx;
+  text-align: center;
+  font-size: 21rpx;
+  color: #a58d76;
+}
+
+.rate-sheet {
+  padding-bottom: calc(44rpx + env(safe-area-inset-bottom));
+}
+
+.rate-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 36rpx;
+}
+
+.rate-num-wrap {
+  display: flex;
+  align-items: baseline;
+  margin-left: 40rpx;
+}
+
+.rate-num {
+  font-family: 'DIN Alternate', 'SF Pro Display', Menlo, monospace;
+  font-size: 104rpx;
+  line-height: 1;
+  font-weight: 300;
+  color: #8c4f2c;
+}
+
+.rate-max {
+  margin-left: 10rpx;
+  font-size: 28rpx;
+  color: #a58d76;
+}
+
+.rate-desc {
+  margin-top: 18rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #7c6553;
+  letter-spacing: 1rpx;
+  min-height: 34rpx;
+}
+
+.rate-slider {
+  margin: 20rpx 8rpx 0;
+}
+
+.rate-anchors {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 12rpx;
+  font-size: 18rpx;
+  color: #b3a08c;
+}
+
+.rate-actions {
+  display: flex;
+  align-items: center;
+  margin-top: 34rpx;
+}
+
+.rate-skip {
+  flex: 0 0 auto;
+  padding: 18rpx 36rpx 18rpx 0;
+  font-size: 24rpx;
+  color: #9a8672;
+  letter-spacing: 2rpx;
+}
+
+.rate-skip:active {
+  opacity: 0.7;
+}
+
+.rate-ok {
   flex: 1;
-  margin-right: 22rpx;
-  color: #6a5648;
-  background: rgba(255, 251, 244, 0.85);
-  box-shadow: 0 8rpx 20rpx rgba(182, 120, 83, 0.1);
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  border-radius: 44rpx;
+  font-size: 29rpx;
+  letter-spacing: 6rpx;
+  color: #fdf8ee;
+  background: linear-gradient(135deg, #c1855f, #a9643d);
+  box-shadow: 0 10rpx 22rpx rgba(168, 100, 61, 0.24);
 }
 
-.btn.primary {
-  flex: 1.5;
-  color: #fdf9f2;
-  font-weight: 500;
-  background: linear-gradient(135deg, #c1855f, #a2603a);
-  box-shadow: 0 14rpx 28rpx rgba(162, 96, 58, 0.3);
+.ok-hover {
+  opacity: 0.9;
 }
 
-.btn.ghost:active,
-.btn.primary:active {
-  opacity: 0.86;
+.sheet-hint {
+  display: block;
+  margin-top: 34rpx;
+  text-align: center;
+  font-size: 18rpx;
+  color: #b3a08c;
 }
 
-/* 心情脸（em 控制尺寸）：三种情绪靠眼型/眉/嘴型 + 拉开色相区分 */
+/* 心情脸：三档都用陶土系，不再跳色 */
 .face {
   position: relative;
   width: 1em;
@@ -1267,15 +1387,10 @@ methods: {
   box-shadow: inset 0 0 0 3rpx rgba(255, 255, 255, 0.5);
 }
 
-.face.small {
-  font-size: 44rpx;
-}
-
 .face.large {
   font-size: 132rpx;
 }
 
-/* 眉毛：仅焦躁显示（倒八字） */
 .face .brow {
   display: none;
   position: absolute;
@@ -1320,10 +1435,9 @@ methods: {
   background: currentColor;
 }
 
-/* 高兴：暖金 + 圆眼 + 大笑嘴 */
 .face.mood-happy {
-  background: #f3e3bd;
-  color: #a07214;
+  background: #f3e3cd;
+  color: #a2603a;
 }
 
 .face.mood-happy .eye {
@@ -1339,10 +1453,9 @@ methods: {
   border-radius: 0 0 100% 100%;
 }
 
-/* 平静：雾蓝灰 + 眯线眼 + 浅笑弧（小尺寸下与眼线拉开差异） */
 .face.mood-calm {
-  background: #e3e0d6;
-  color: #526069;
+  background: #ece5d8;
+  color: #7c6553;
 }
 
 .face.mood-calm .eye {
@@ -1359,7 +1472,6 @@ methods: {
   border-radius: 0 0 100% 100%;
 }
 
-/* 焦躁：砖红 + 圆眼 + 倒八眉 + 潄嘴 */
 .face.mood-anxious {
   background: #f6dfc9;
   color: #bf5527;
@@ -1374,85 +1486,5 @@ methods: {
   width: 42%;
   height: 20%;
   border-radius: 100% 100% 0 0;
-}
-
-/* 心情选择面板 */
-.mask {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 20;
-  display: flex;
-  align-items: flex-end;
-  background: rgba(58, 42, 30, 0.36);
-  backdrop-filter: blur(6px);
-}
-
-.sheet {
-  width: 100%;
-  padding: 44rpx 40rpx 56rpx;
-  box-sizing: border-box;
-  border-radius: 40rpx 40rpx 0 0;
-  background: #fdf8ee;
-  animation: sheet-up 0.24s ease-out;
-}
-
-@keyframes sheet-up {
-  from {
-    transform: translateY(40rpx);
-    opacity: 0.6;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-.sheet-title {
-  text-align: center;
-  font-size: 34rpx;
-  font-weight: 600;
-  color: #4a3527;
-  letter-spacing: 2rpx;
-}
-
-.sheet-sub {
-  margin-top: 12rpx;
-  text-align: center;
-  font-size: 24rpx;
-  color: #a08a74;
-}
-
-.mood-row {
-  display: flex;
-  justify-content: space-around;
-  margin-top: 44rpx;
-}
-
-.mood-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 8rpx 12rpx;
-}
-
-.mood-item:active {
-  opacity: 0.8;
-}
-
-.mood-label {
-  margin-top: 20rpx;
-  font-size: 26rpx;
-  color: #5c4a3a;
-  letter-spacing: 2rpx;
-}
-
-.sheet-hint {
-  margin-top: 40rpx;
-  text-align: center;
-  font-size: 22rpx;
-  color: #b0a08c;
 }
 </style>

@@ -1,0 +1,7 @@
+{
+  "name": "practice-log",
+  "version": "1.0.0",
+  "description": "练习/跟练时长记录（practice_logs 集合：add 按 rid 去重、query 按时间范围）",
+  "main": "index.js",
+  "dependencies": {}
+}
